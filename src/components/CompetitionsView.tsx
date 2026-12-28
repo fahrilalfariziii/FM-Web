@@ -1,0 +1,399 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useGameStore } from '../store/useGameStore';
+import { computeStandings } from '../engine/competitionEngine';
+import { formatDate } from '../utils/format';
+import { ClubCrest } from './ClubCrest';
+
+export function CompetitionsView() {
+  const { career, settings, activeRoute, navigateTo, setActiveFixtureId, setActiveView, setSelectedPlayerId } = useGameStore();
+  const [selectedLeagueId, setSelectedLeagueId] = useState(career?.userLeagueId ?? '');
+  const [tab, setTab] = useState<'overview' | 'table' | 'fixtures' | 'cups' | 'clubs' | 'stats' | 'international' | 'history'>('table');
+  const [fixtureFilter, setFixtureFilter] = useState<'all' | 'upcoming' | 'played'>('all');
+
+  useEffect(() => {
+    switch (activeRoute) {
+      case 'match.standings': setTab('table'); break;
+      case 'match.fixtures': setTab('fixtures'); setFixtureFilter('upcoming'); break;
+      case 'match.results': setTab('fixtures'); setFixtureFilter('played'); break;
+      case 'world.competitions': setTab('overview'); break;
+      case 'world.leagues_cups': setTab('cups'); break;
+      case 'world.clubs_nations': setTab('clubs'); break;
+      case 'world.national': setTab('international'); break;
+      case 'world.history': setTab('stats'); break;
+    }
+  }, [activeRoute]);
+
+  const league = useMemo(() => {
+    if (!career) return undefined;
+    return career.leagues.find((l) => l.id === selectedLeagueId) ?? career.leagues[0];
+  }, [career, selectedLeagueId]);
+
+  const standings = useMemo(() => {
+    if (!career || !league) return [];
+    return computeStandings(league, career.clubs, career.fixtures, career.season);
+  }, [career, league]);
+
+  const leagueFixtures = useMemo(() => {
+    if (!career || !league) return [];
+    return career.fixtures.filter((f) => {
+      if (f.competitionId !== league.id || f.season !== career.season) return false;
+      if (fixtureFilter === 'upcoming') return !f.played;
+      if (fixtureFilter === 'played') return f.played;
+      return true;
+    });
+  }, [career, league, fixtureFilter]);
+
+  const cupFixtures = useMemo(() => {
+    if (!career) return [];
+    return career.fixtures.filter((f) => f.competitionType === 'domestic_cup' && f.season === career.season);
+  }, [career]);
+
+  const topPlayers = useMemo(() => {
+    if (!career || !league) return { scorers: [], assists: [], rated: [] };
+    const clubSet = new Set(league.clubIds);
+    const pool = career.players.filter((p) => p.clubId && clubSet.has(p.clubId));
+    return {
+      scorers: pool.slice().sort((a, b) => b.stats.goals - a.stats.goals).slice(0, 10),
+      assists: pool.slice().sort((a, b) => b.stats.assists - a.stats.assists).slice(0, 10),
+      rated: pool.filter((p) => p.stats.appearances > 0).sort((a, b) => b.stats.ratingSum / b.stats.appearances - a.stats.ratingSum / a.stats.appearances).slice(0, 10),
+    };
+  }, [career, league]);
+
+  if (!career || !league) return null;
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <h1 className="text-xl font-bold tracking-tight">Kompetisi & Dunia</h1>
+          <select
+            aria-label="Pilih liga"
+            value={league.id}
+            onChange={(e) => setSelectedLeagueId(e.target.value)}
+            className="px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]"
+          >
+            {career.leagues.map((l) => (
+              <option key={l.id} value={l.id}>{l.name} ({l.simMode === 'playable' ? 'Playable' : 'View-Only'})</option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-200/70 dark:bg-slate-800/70">
+          {([
+            ['overview', 'Kompetisi'],
+            ['table', 'Klasemen'],
+            ['fixtures', 'Jadwal & Hasil'],
+            ['cups', 'Piala'],
+            ['clubs', 'Klub & Negara'],
+            ['stats', 'Statistik'],
+            ['international', 'Tim Nasional'],
+            ['history', 'Arsip'],
+          ] as const).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => {
+                setTab(id);
+                if (id === 'fixtures') setFixtureFilter('all');
+              }}
+              className={`px-2.5 py-1.5 text-xs font-medium rounded-md cursor-pointer whitespace-nowrap ${
+                tab === id ? 'bg-white dark:bg-[#111720] text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {tab === 'overview' && (
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {career.leagues.map((l) => (
+            <div key={l.id} className="p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl space-y-3">
+              <div>
+                <div className="text-sm font-bold truncate">{l.name}</div>
+                <div className="text-xs text-slate-500">{l.country} · Tier {l.tier} · {l.simMode === 'playable' ? 'Playable' : 'View-Only'}</div>
+              </div>
+              <div className="flex justify-between text-xs text-slate-500 font-mono tabular-nums border-t border-slate-100 dark:border-slate-800 pt-2">
+                <span>{l.clubIds.length} Klub</span>
+                <span>Rep {l.reputation}</span>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => { setSelectedLeagueId(l.id); navigateTo('match.standings'); }}
+                  className="flex-1 py-1.5 text-xs font-medium rounded-md border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  Klasemen
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setSelectedLeagueId(l.id); navigateTo('match.fixtures'); }}
+                  className="flex-1 py-1.5 text-xs font-medium rounded-md bg-emerald-600/12 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-600/20 cursor-pointer"
+                >
+                  Jadwal
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {tab === 'cups' && (
+        <div className="space-y-4">
+          <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 text-sm font-semibold">
+              Piala Domestik — Musim {career.season}
+            </div>
+            {cupFixtures.length === 0 ? (
+              <div className="p-8 text-center text-xs text-slate-500">Belum ada pertandingan piala domestik yang dijadwalkan.</div>
+            ) : (
+              <div className="divide-y divide-slate-100 dark:divide-slate-800/70 max-h-[52vh] overflow-y-auto">
+                {cupFixtures.map((fx) => (
+                  <div key={fx.id} className="px-4 py-3 flex items-center justify-between gap-3 text-xs">
+                    <div className="font-mono text-slate-500 w-24 shrink-0">{formatDate(fx.date, settings.language)}</div>
+                    <div className="flex-1 font-medium text-right truncate">{fx.homeName}</div>
+                    <div className="font-mono font-bold tabular-nums w-16 text-center shrink-0">
+                      {fx.played ? `${fx.homeScore} – ${fx.awayScore}` : 'vs'}
+                    </div>
+                    <div className="flex-1 font-medium truncate">{fx.awayName}</div>
+                    <button
+                      type="button"
+                      onClick={() => { setActiveFixtureId(fx.id); setActiveView('match'); }}
+                      className="text-emerald-600 dark:text-emerald-400 hover:underline shrink-0 cursor-pointer"
+                    >
+                      {fx.played ? 'Laporan' : 'Buka'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {tab === 'clubs' && (
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {career.clubs
+            .filter((c) => c.leagueId === league.id)
+            .sort((a, b) => b.reputation - a.reputation)
+            .map((c) => (
+              <div key={c.id} className="p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl flex items-center gap-3.5">
+                <ClubCrest crest={c.crest} size={40} />
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-bold truncate">{c.name}</div>
+                  <div className="text-xs text-slate-500 truncate">{c.city}, {c.country}</div>
+                  <div className="text-[11px] text-slate-500 truncate mt-0.5">{c.stadiumName} · Rep <span className="font-mono">{c.reputation}</span></div>
+                </div>
+              </div>
+            ))}
+        </div>
+      )}
+
+      {tab === 'table' && (
+        <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+          <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 flex flex-wrap justify-between gap-2">
+            <span>{league.name} · Musim {career.season} · Koefisien {league.coefficient}</span>
+            <span>Penentu posisi: {league.rules.tieBreakers.map((tb) => ({ goalDiff: 'Selisih Gol', goalsFor: 'Gol Cetak', headToHead: 'Head-to-Head', wins: 'Menang' } as Record<string, string>)[tb] ?? tb).join(' → ')}</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
+                  <th className="py-2.5 pl-4 text-left">#</th>
+                  <th className="py-2.5 px-2 text-left">Klub</th>
+                  <th className="py-2.5 px-2 text-right">M</th>
+                  <th className="py-2.5 px-2 text-right">Mn</th>
+                  <th className="py-2.5 px-2 text-right">S</th>
+                  <th className="py-2.5 px-2 text-right">K</th>
+                  <th className="py-2.5 px-2 text-right">GM</th>
+                  <th className="py-2.5 px-2 text-right">GK</th>
+                  <th className="py-2.5 px-2 text-right">SG</th>
+                  <th className="py-2.5 px-2 text-center">Form</th>
+                  <th className="py-2.5 pr-4 text-right">Poin</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                {standings.map((r, idx) => {
+                  const isMe = r.clubId === career.userClubId;
+                  const isReleg = league.rules.relegationSlots > 0 && idx >= standings.length - league.rules.relegationSlots;
+                  const isCont = league.rules.continentalSlots > 0 && idx < league.rules.continentalSlots;
+                  return (
+                    <tr key={r.clubId} className={isMe ? 'bg-emerald-500/10 font-semibold' : ''}>
+                      <td className={`py-2.5 pl-4 font-mono tabular-nums ${isCont ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : isReleg ? 'text-rose-500 font-semibold' : 'text-slate-500'}`}>
+                        {idx + 1}
+                      </td>
+                      <td className="py-2.5 px-2">{r.clubName}</td>
+                      <td className="py-2.5 px-2 text-right font-mono tabular-nums">{r.played}</td>
+                      <td className="py-2.5 px-2 text-right font-mono tabular-nums">{r.won}</td>
+                      <td className="py-2.5 px-2 text-right font-mono tabular-nums">{r.drawn}</td>
+                      <td className="py-2.5 px-2 text-right font-mono tabular-nums">{r.lost}</td>
+                      <td className="py-2.5 px-2 text-right font-mono tabular-nums">{r.goalsFor}</td>
+                      <td className="py-2.5 px-2 text-right font-mono tabular-nums">{r.goalsAgainst}</td>
+                      <td className="py-2.5 px-2 text-right font-mono tabular-nums">{r.goalDiff >= 0 ? `+${r.goalDiff}` : r.goalDiff}</td>
+                      <td className="py-2.5 px-2 text-center font-mono text-[11px]">
+                        {r.form.length === 0 ? '-' : r.form.join(' ')}
+                      </td>
+                      <td className="py-2.5 pr-4 text-right font-mono tabular-nums font-bold">{r.points}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {tab === 'fixtures' && (
+        <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+          <div className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-xs">
+            <span className="font-semibold">
+              {fixtureFilter === 'upcoming' ? 'Jadwal Mendatang' : fixtureFilter === 'played' ? 'Hasil Pertandingan' : 'Semua Jadwal & Hasil'}
+            </span>
+            <div className="flex items-center gap-1">
+              {([
+                ['all', 'Semua'],
+                ['upcoming', 'Jadwal'],
+                ['played', 'Hasil'],
+              ] as const).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setFixtureFilter(id)}
+                  className={`px-2.5 py-1 rounded cursor-pointer ${
+                    fixtureFilter === id ? 'bg-emerald-600 text-white font-semibold' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          {leagueFixtures.length === 0 ? (
+            <div className="p-8 text-center text-xs text-slate-500">
+              {fixtureFilter === 'played'
+                ? 'Belum ada pertandingan liga yang selesai dimainkan musim ini.'
+                : 'Tidak ada jadwal pertandingan tersisa untuk filter ini.'}
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100 dark:divide-slate-800/70 max-h-[65vh] overflow-y-auto">
+              {leagueFixtures.map((fx) => (
+                <div key={fx.id} className="px-4 py-3 flex items-center justify-between gap-3 text-xs">
+                  <div className="font-mono text-slate-500 w-24 shrink-0">{formatDate(fx.date, settings.language)}</div>
+                  <div className="flex-1 font-medium text-right truncate">{fx.homeName}</div>
+                  <div className="font-mono font-bold tabular-nums w-16 text-center shrink-0">
+                    {fx.played ? `${fx.homeScore} – ${fx.awayScore}` : 'vs'}
+                  </div>
+                  <div className="flex-1 font-medium truncate">{fx.awayName}</div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveFixtureId(fx.id);
+                      setActiveView('match');
+                    }}
+                    className="text-emerald-600 dark:text-emerald-400 hover:underline shrink-0 cursor-pointer"
+                  >
+                    {fx.played ? 'Laporan' : 'Buka'}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === 'stats' && (
+        <div className="grid md:grid-cols-3 gap-4">
+          {([
+            ['Top Skor', topPlayers.scorers, (p: (typeof career.players)[number]) => `${p.stats.goals} gol`],
+            ['Top Assist', topPlayers.assists, (p: (typeof career.players)[number]) => `${p.stats.assists} ast`],
+            ['Rating Tertinggi', topPlayers.rated, (p: (typeof career.players)[number]) => (p.stats.ratingSum / Math.max(1, p.stats.appearances)).toFixed(2)],
+          ] as const).map(([title, list, valFn]) => (
+            <div key={title} className="p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl space-y-2.5">
+              <h3 className="text-sm font-semibold border-b border-slate-200 dark:border-slate-800 pb-2">{title}</h3>
+              {list.length === 0 ? (
+                <div className="text-xs text-slate-500">Belum ada statistik musim ini.</div>
+              ) : (
+                list.map((p, idx) => (
+                  <div key={p.id} className="flex items-center justify-between text-xs py-1">
+                    <button type="button" onClick={() => setSelectedPlayerId(p.id)} className="truncate hover:text-emerald-500 cursor-pointer text-left">
+                      <span className="font-mono text-slate-400 mr-1.5">{idx + 1}.</span>{p.name}
+                    </button>
+                    <span className="font-mono font-semibold tabular-nums shrink-0">{valFn(p)}</span>
+                  </div>
+                ))
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {tab === 'international' && (
+        <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+          <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 text-sm font-semibold">Ranking Dunia & Tim Nasional</div>
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
+                <th className="py-2.5 pl-4 text-left">#</th>
+                <th className="py-2.5 px-2 text-left">Tim Nasional</th>
+                <th className="py-2.5 px-2 text-left">Konfederasi</th>
+                <th className="py-2.5 px-2 text-left">Manajer</th>
+                <th className="py-2.5 px-2 text-right">Skuad</th>
+                <th className="py-2.5 pr-4 text-right">Poin Ranking</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+              {career.nationalTeams.map((nt) => (
+                <tr key={nt.id}>
+                  <td className="py-2.5 pl-4 font-mono">{nt.fifaRanking}</td>
+                  <td className="py-2.5 px-2 font-semibold">{nt.name}</td>
+                  <td className="py-2.5 px-2 text-slate-500">{nt.region}</td>
+                  <td className="py-2.5 px-2">{nt.managerName}</td>
+                  <td className="py-2.5 px-2 text-right font-mono">{nt.squadIds.length}</td>
+                  <td className="py-2.5 pr-4 text-right font-mono tabular-nums font-semibold">{nt.points}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {tab === 'history' && (
+        <div className="space-y-4">
+          <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl p-5">
+            <h2 className="text-sm font-semibold mb-3">Arsip Musim & Penghargaan</h2>
+            {career.seasonArchives.length === 0 ? (
+              <div className="text-xs text-slate-500">Arsip juara, promosi/degradasi, dan penghargaan akan tercatat otomatis setelah tutup musim.</div>
+            ) : (
+              <div className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
+                {career.seasonArchives.map((a, i) => (
+                  <div key={i} className="py-3 flex flex-wrap justify-between gap-2">
+                    <div>
+                      <span className="font-mono font-semibold mr-2">{a.season}</span>
+                      <span className="font-semibold">{a.leagueName}</span> — Juara: <span className="text-emerald-600 dark:text-emerald-400 font-semibold">{a.champion}</span>
+                    </div>
+                    <div className="text-slate-500">Top Skor: {a.topScorer.name} ({a.topScorer.goals})</div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          {career.awards.length > 0 && (
+            <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl p-5">
+              <h2 className="text-sm font-semibold mb-3">Daftar Penghargaan</h2>
+              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+                {career.awards.map((aw, i) => (
+                  <div key={i} className="p-3 rounded-lg border border-slate-200 dark:border-slate-800">
+                    <div className="text-slate-500">{aw.season} · {aw.competition}</div>
+                    <div className="font-semibold text-sm mt-0.5">{aw.awardName}</div>
+                    <div className="text-emerald-600 dark:text-emerald-400 mt-0.5">{aw.winnerName} ({aw.statLabel})</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

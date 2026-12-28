@@ -1,0 +1,552 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { FastForward, Pause, Play, Eye, ZoomIn, Zap } from 'lucide-react';
+import { useGameStore } from '../store/useGameStore';
+import { simulateMatch } from '../engine/matchEngine';
+import { MatchCanvas2D } from './MatchCanvas2D';
+import { MatchAnalyticsCharts } from './MatchAnalyticsCharts';
+import { ClubCrest } from './ClubCrest';
+import { playSfx } from '../utils/audio';
+import { formatDate, ratingTone } from '../utils/format';
+import type { MatchFixture, MatchKeyframe } from '../engine/types';
+
+type ViewMode = 'full' | 'extended' | 'key' | 'commentary';
+
+export function MatchCenterView() {
+  const {
+    career,
+    settings,
+    activeFixtureId,
+    setActiveFixtureId,
+    activeRoute,
+    playInstantMatch,
+    commitLiveMatchResult,
+    setActiveView,
+  } = useGameStore();
+
+  const [mode, setMode] = useState<'pre' | 'live' | 'report'>('pre');
+  const [speed, setSpeed] = useState<0 | 1 | 2 | 4>(1);
+  const [viewMode, setViewMode] = useState<ViewMode>('full');
+  const [showShape, setShowShape] = useState(true);
+  const [zoomFollowBall, setZoomFollowBall] = useState(false);
+  const [teamTalkBonus, setTeamTalkBonus] = useState(0.03);
+  const [liveSim, setLiveSim] = useState<ReturnType<typeof simulateMatch> | null>(null);
+  const [displayMinute, setDisplayMinute] = useState(0);
+
+  const frameFloatRef = useRef(0);
+  const lastGoalRef = useRef(0);
+
+  const fixture: MatchFixture | undefined = useMemo(() => {
+    if (!career) return undefined;
+    if (activeRoute === 'match.analysis') {
+      if (activeFixtureId) {
+        const picked = career.fixtures.find((f) => f.id === activeFixtureId && f.played);
+        if (picked) return picked;
+      }
+      return career.fixtures
+        .filter((f) => f.played && (f.homeClubId === career.userClubId || f.awayClubId === career.userClubId))
+        .sort((a, b) => b.date.localeCompare(a.date))[0];
+    }
+    if (activeFixtureId) {
+      const found = career.fixtures.find((f) => f.id === activeFixtureId);
+      if (found) return found;
+    }
+    return (
+      career.fixtures.find((f) => !f.played && (f.homeClubId === career.userClubId || f.awayClubId === career.userClubId)) ??
+      career.fixtures.filter((f) => f.played && (f.homeClubId === career.userClubId || f.awayClubId === career.userClubId)).sort((a, b) => b.date.localeCompare(a.date))[0]
+    );
+  }, [career, activeFixtureId, activeRoute]);
+
+  useEffect(() => {
+    if (!fixture) return;
+    if (activeRoute === 'match.analysis' && fixture.played) {
+      setMode('report');
+    } else if (fixture.played && mode === 'pre') {
+      setMode('report');
+    } else if (!fixture.played && mode === 'report') {
+      setMode('pre');
+    }
+  }, [fixture?.id, fixture?.played, activeRoute]);
+
+  // Playback loop advancing frameFloatRef smoothly while live
+  useEffect(() => {
+    if (mode !== 'live' || !liveSim || !fixture) return;
+    const kfCount = liveSim.keyframes.length;
+    if (kfCount === 0) return;
+
+    let rafId = 0;
+    let lastTs = performance.now();
+
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, (now - lastTs) / 1000);
+      lastTs = now;
+
+      if (speed > 0) {
+        // ~1x plays full match in ~45s; 4x in ~11s
+        const baseFramesPerSec = kfCount / 45;
+        frameFloatRef.current = Math.min(kfCount - 1, frameFloatRef.current + dt * baseFramesPerSec * speed);
+        const idx = Math.floor(frameFloatRef.current);
+        const kf = liveSim.keyframes[idx];
+        if (kf && kf.minute !== displayMinute) {
+          setDisplayMinute(kf.minute);
+          const gCount = liveSim.events.filter((e) => e.minute <= kf.minute && (e.type === 'goal' || e.type === 'penalty_scored')).length;
+          if (gCount > lastGoalRef.current) {
+            lastGoalRef.current = gCount;
+            playSfx('goal', settings.audioEnabled);
+          }
+        }
+        if (frameFloatRef.current >= kfCount - 1) {
+          commitLiveMatchResult(fixture.id, liveSim).then(() => {
+            playSfx('whistle', settings.audioEnabled);
+            setMode('report');
+          });
+          return;
+        }
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [mode, liveSim, speed, fixture, displayMinute, commitLiveMatchResult, settings.audioEnabled]);
+
+  if (!career || !fixture) {
+    return (
+      <div className="p-8 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl text-center space-y-3">
+        <div className="text-base font-bold">
+          {activeRoute === 'match.analysis' ? 'Belum Ada Analisis Pertandingan' : 'Tidak Ada Pertandingan Tersedia'}
+        </div>
+        <p className="text-xs text-slate-500 max-w-md mx-auto">
+          {activeRoute === 'match.analysis'
+            ? 'Mainkan pertandingan pertama Anda melalui Match Center untuk melihat Shot Map, linimasa xG, Passing Network, Heatmap, dan rating pemain.'
+            : 'Tidak ada pertandingan yang tersedia saat ini.'}
+        </p>
+        <div className="flex items-center justify-center gap-2 pt-1">
+          <button type="button" onClick={() => setActiveView('match')} className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-600 text-white cursor-pointer">
+            Buka Match Center
+          </button>
+          <button type="button" onClick={() => setActiveView('dashboard')} className="px-4 py-2 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 cursor-pointer">
+            Kembali ke Beranda
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const homeClub = career.clubs.find((c) => c.id === fixture.homeClubId)!;
+  const awayClub = career.clubs.find((c) => c.id === fixture.awayClubId)!;
+  const activeTac = career.tactics.find((t) => t.id === career.activeTacticId);
+
+  const startLiveMatch = () => {
+    const hPlayers = career.players.filter((p) => p.clubId === homeClub.id);
+    const aPlayers = career.players.filter((p) => p.clubId === awayClub.id);
+    const out = simulateMatch({
+      fixture,
+      homeClub,
+      awayClub,
+      homePlayers: hPlayers,
+      awayPlayers: aPlayers,
+      homeTactic: homeClub.id === career.userClubId ? activeTac : undefined,
+      awayTactic: awayClub.id === career.userClubId ? activeTac : undefined,
+      generateKeyframes: true,
+      teamTalkBonusHome: homeClub.id === career.userClubId ? teamTalkBonus : 0,
+      teamTalkBonusAway: awayClub.id === career.userClubId ? teamTalkBonus : 0,
+      knockout: fixture.competitionType === 'domestic_cup',
+    });
+    frameFloatRef.current = 0;
+    lastGoalRef.current = 0;
+    setDisplayMinute(1);
+    setSpeed(1);
+    setLiveSim(out);
+    setMode('live');
+    playSfx('whistle', settings.audioEnabled);
+  };
+
+  const handleInstant = async () => {
+    const played = await playInstantMatch(fixture.id, teamTalkBonus);
+    if (played) {
+      setActiveFixtureId(played.id);
+      setMode('report');
+    }
+  };
+
+  const finishLiveImmediately = async () => {
+    if (!liveSim) return;
+    await commitLiveMatchResult(fixture.id, liveSim);
+    setMode('report');
+  };
+
+  const activeEvents = mode === 'live' && liveSim
+    ? liveSim.events.filter((e) => e.minute <= displayMinute && (viewMode === 'full' || viewMode === 'commentary' || (viewMode === 'extended' ? e.isExtendedHighlight : e.isKeyHighlight)))
+    : fixture.events ?? [];
+
+  const liveHomeScore = mode === 'live' && liveSim
+    ? liveSim.events.filter((e) => e.minute <= displayMinute && e.team === 'home' && (e.type === 'goal' || e.type === 'penalty_scored')).length
+    : fixture.homeScore ?? 0;
+  const liveAwayScore = mode === 'live' && liveSim
+    ? liveSim.events.filter((e) => e.minute <= displayMinute && e.team === 'away' && (e.type === 'goal' || e.type === 'penalty_scored')).length
+    : fixture.awayScore ?? 0;
+
+  const currentKeyframes: MatchKeyframe[] = liveSim?.keyframes ?? fixture.keyframes ?? [];
+  const report = fixture.report;
+
+  const liveStats = useMemo(() => {
+    if (mode !== 'live' || !liveSim) return null;
+    const upToNow = liveSim.events.filter((e) => e.minute <= displayMinute);
+    const isShot = (t: string) =>
+      t === 'goal' ||
+      t === 'penalty_scored' ||
+      t === 'penalty_missed' ||
+      t === 'shot_saved' ||
+      t === 'shot_blocked' ||
+      t === 'shot_missed';
+    const homeShots = upToNow.filter((e) => e.team === 'home' && isShot(e.type)).length;
+    const awayShots = upToNow.filter((e) => e.team === 'away' && isShot(e.type)).length;
+    const homeYc = upToNow.filter((e) => e.team === 'home' && e.type === 'yellow_card').length;
+    const awayYc = upToNow.filter((e) => e.team === 'away' && e.type === 'yellow_card').length;
+    const homeRc = upToNow.filter((e) => e.team === 'home' && e.type === 'red_card').length;
+    const awayRc = upToNow.filter((e) => e.team === 'away' && e.type === 'red_card').length;
+    const xgPoint = [...liveSim.report.xgTimeline].reverse().find((pt) => pt.minute <= displayMinute);
+    const homeXg = xgPoint ? xgPoint.homeXg : 0;
+    const awayXg = xgPoint ? xgPoint.awayXg : 0;
+    const progress = Math.min(1, Math.max(0.05, displayMinute / 90));
+    const homePoss = Math.round(50 + (liveSim.report.homeStats.possession - 50) * progress);
+    return {
+      homePoss,
+      awayPoss: 100 - homePoss,
+      homeShots,
+      awayShots,
+      homeXg,
+      awayXg,
+      homeYc,
+      awayYc,
+      homeRc,
+      awayRc,
+    };
+  }, [mode, liveSim, displayMinute]);
+
+  const weatherLabel = (w: string) => {
+    const map: Record<string, string> = {
+      clear: 'Cerah',
+      sunny: 'Cerah',
+      cloudy: 'Berawan',
+      rain: 'Hujan',
+      rainy: 'Hujan',
+      windy: 'Berangin',
+      snow: 'Salju',
+    };
+    return map[w.toLowerCase()] ?? w;
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Match Scoreboard Header */}
+      <div className="p-5 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl">
+        <div className="text-center text-xs text-slate-500 mb-3">
+          {fixture.competitionName} · {formatDate(fixture.date, settings.language)} · {homeClub.stadiumName}
+          {fixture.isDerby ? ' · DERBY' : ''} {fixture.varEnabled ? ' · VAR Aktif' : ''}
+        </div>
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <ClubCrest crest={homeClub.crest} size={46} />
+            <div className="min-w-0">
+              <div className="text-base sm:text-lg font-bold truncate">{homeClub.name}</div>
+              <div className="text-xs text-slate-500">Kandang</div>
+            </div>
+          </div>
+
+          <div className="text-center shrink-0 px-4">
+            <div className="font-[var(--font-display)] text-4xl sm:text-5xl font-bold tabular-nums leading-none">
+              {mode === 'pre' ? '— : —' : `${liveHomeScore} : ${liveAwayScore}`}
+            </div>
+            <div className="text-xs font-mono text-emerald-600 dark:text-emerald-400 mt-1 tabular-nums">
+              {mode === 'live' ? `${displayMinute}'${speed === 0 ? ' · JEDA' : ` · ${speed}x`}` : fixture.played ? 'FULL TIME' : 'PRAPERTANDINGAN'}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-3 min-w-0 flex-1 text-right">
+            <div className="min-w-0">
+              <div className="text-base sm:text-lg font-bold truncate">{awayClub.name}</div>
+              <div className="text-xs text-slate-500">Tandang</div>
+            </div>
+            <ClubCrest crest={awayClub.crest} size={46} />
+          </div>
+        </div>
+      </div>
+
+      {/* PRE-MATCH BRIEFING */}
+      {mode === 'pre' && (
+        <div className="grid lg:grid-cols-12 gap-5">
+          <div className="lg:col-span-7 p-6 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl space-y-5">
+            <div>
+              <h2 className="text-base font-bold">Persiapan & Team Talk Pra-Laga</h2>
+              <p className="text-xs text-slate-500 mt-1">
+                Pilih pesan motivasi sebelum kick-off. Match Engine 2D dan Instant Result menggunakan simulasi deterministik yang sama (Seed: <span className="font-mono">{fixture.seed}</span>).
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              {([
+                [0.05, 'Tegas: "Kalian harus menang demi suporter hari ini!"', 'Bonus motivasi +5% (risiko tekanan)'],
+                [0.03, 'Mendukung: "Bermain tenang dan nikmati sepak bola kalian."', 'Bonus stabilitas +3%'],
+                [0.01, 'Fokus Taktik: "Jaga bentuk pertahanan dan tunggu transisi."', 'Disiplin defensif meningkat'],
+              ] as const).map(([val, label, desc]) => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => setTeamTalkBonus(val)}
+                  className={`w-full p-3.5 text-left rounded-lg border transition-colors cursor-pointer ${
+                    teamTalkBonus === val
+                      ? 'border-emerald-500 bg-emerald-500/8'
+                      : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                  }`}
+                >
+                  <div className="text-sm font-medium">{label}</div>
+                  <div className="text-xs text-slate-500 mt-0.5">{desc}</div>
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap gap-3 pt-2">
+              <button
+                type="button"
+                onClick={startLiveMatch}
+                className="px-6 py-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
+              >
+                <Play className="w-4 h-4" />
+                Kick-Off (2D Live)
+              </button>
+              <button
+                type="button"
+                onClick={handleInstant}
+                className="px-5 py-3 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-medium inline-flex items-center gap-2 cursor-pointer"
+              >
+                <Zap className="w-4 h-4" />
+                Instant Result
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveView('tactics')}
+                className="px-4 py-3 rounded-lg text-sm text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+              >
+                Cek Taktik & Lineup
+              </button>
+            </div>
+          </div>
+
+          <div className="lg:col-span-5 p-6 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl space-y-3 text-xs">
+            <h3 className="text-sm font-semibold">Analisis Lawan</h3>
+            <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800"><span className="text-slate-500">Manajer Lawan</span><span className="font-medium">{awayClub.aiManagerName}</span></div>
+            <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800"><span className="text-slate-500">Gaya Bermain</span><span className="font-medium">{({ attacking: 'Menyerang', possession: 'Penguasaan Bola', counter: 'Serangan Balik', gegenpress: 'Gegenpress', wing_play: 'Serangan Sayap', direct: 'Langsung', balanced: 'Seimbang', defensive: 'Bertahan' } as Record<string, string>)[awayClub.aiManagerStyle] ?? awayClub.aiManagerStyle.replace('_', ' ')}</span></div>
+            <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800"><span className="text-slate-500">Formasi Favorit</span><span className="font-mono">{awayClub.preferredFormation}</span></div>
+            <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800"><span className="text-slate-500">Reputasi Klub</span><span className="font-mono">{awayClub.reputation}</span></div>
+            <div className="flex justify-between py-1.5"><span className="text-slate-500">Taktik Aktif Anda</span><span className="font-medium">{activeTac?.name} ({activeTac?.formation})</span></div>
+          </div>
+        </div>
+      )}
+
+      {/* LIVE 2D MATCH VIEWER */}
+      {mode === 'live' && liveSim && (
+        <div className="grid lg:grid-cols-12 gap-5 items-start">
+          <div className="lg:col-span-8 space-y-3">
+            {/* Controls Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl">
+              <div className="flex items-center gap-1">
+                {([
+                  [0, Pause, 'Jeda'],
+                  [1, Play, '1x'],
+                  [2, FastForward, '2x'],
+                  [4, FastForward, '4x'],
+                ] as const).map(([spd, Icon, label]) => (
+                  <button
+                    key={spd}
+                    type="button"
+                    onClick={() => setSpeed(spd)}
+                    className={`px-3 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1 cursor-pointer ${
+                      speed === spd ? 'bg-emerald-600 text-white' : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowShape((v) => !v)}
+                  className={`px-2.5 py-1.5 text-xs rounded-md border inline-flex items-center gap-1 cursor-pointer ${
+                    showShape ? 'border-emerald-500 text-emerald-600 dark:text-emerald-400' : 'border-slate-300 dark:border-slate-700 text-slate-500'
+                  }`}
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  Shape
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setZoomFollowBall((v) => !v)}
+                  className={`px-2.5 py-1.5 text-xs rounded-md border inline-flex items-center gap-1 cursor-pointer ${
+                    zoomFollowBall ? 'border-emerald-500 text-emerald-600 dark:text-emerald-400' : 'border-slate-300 dark:border-slate-700 text-slate-500'
+                  }`}
+                >
+                  <ZoomIn className="w-3.5 h-3.5" />
+                  Zoom
+                </button>
+                <select
+                  aria-label="Mode highlight"
+                  value={viewMode}
+                  onChange={(e) => setViewMode(e.target.value as ViewMode)}
+                  className="px-2 py-1.5 text-xs rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]"
+                >
+                  <option value="full">Full Match</option>
+                  <option value="extended">Extended Highlights</option>
+                  <option value="key">Key Highlights</option>
+                  <option value="commentary">Komentar Teks</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={finishLiveImmediately}
+                  className="px-3 py-1.5 text-xs font-semibold rounded-md bg-slate-900 dark:bg-slate-700 text-white cursor-pointer"
+                >
+                  Selesai
+                </button>
+              </div>
+            </div>
+
+            {viewMode !== 'commentary' && (
+              <MatchCanvas2D
+                keyframes={currentKeyframes}
+                frameFloatRef={frameFloatRef}
+                homeClub={homeClub}
+                awayClub={awayClub}
+                showShape={showShape}
+                zoomFollowBall={zoomFollowBall}
+                reducedMotion={settings.reducedMotion}
+              />
+            )}
+
+            {/* Quick Live Stats Strip (progressive up to current minute, zero spoilers) */}
+            <div className="grid grid-cols-4 gap-3 p-3.5 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl text-center text-xs">
+              <div>
+                <div className="text-slate-500">Penguasaan</div>
+                <div className="font-mono font-bold tabular-nums mt-0.5">{liveStats ? `${liveStats.homePoss}% - ${liveStats.awayPoss}%` : '50% - 50%'}</div>
+              </div>
+              <div>
+                <div className="text-slate-500">Tembakan</div>
+                <div className="font-mono font-bold tabular-nums mt-0.5">{liveStats ? `${liveStats.homeShots} - ${liveStats.awayShots}` : '0 - 0'}</div>
+              </div>
+              <div>
+                <div className="text-slate-500">xG</div>
+                <div className="font-mono font-bold tabular-nums mt-0.5">{liveStats ? `${liveStats.homeXg.toFixed(2)} - ${liveStats.awayXg.toFixed(2)}` : '0.00 - 0.00'}</div>
+              </div>
+              <div>
+                <div className="text-slate-500">Kartu K/M</div>
+                <div className="font-mono font-bold tabular-nums mt-0.5">{liveStats ? `${liveStats.homeYc}/${liveStats.homeRc} · ${liveStats.awayYc}/${liveStats.awayRc}` : '0/0 · 0/0'}</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Live Commentary Feed */}
+          <div className="lg:col-span-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden flex flex-col max-h-[540px]">
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 text-sm font-semibold">
+              Komentar Langsung
+            </div>
+            <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/60 p-2 text-xs">
+              {activeEvents.slice().reverse().map((ev) => (
+                <div key={ev.id} className={`p-2.5 rounded ${ev.type === 'goal' || ev.type === 'penalty_scored' ? 'bg-emerald-500/12 font-semibold' : ''}`}>
+                  <span className="font-mono text-emerald-600 dark:text-emerald-400 mr-2 tabular-nums">{ev.minute}'</span>
+                  <span>{ev.commentary}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* POST-MATCH REPORT */}
+      {mode === 'report' && report && (
+        <div className="space-y-6">
+          <div className="p-5 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="text-sm font-semibold">{report.tacticalSummary}</div>
+              <div className="text-xs text-slate-500">
+                MOTM: <span className="font-semibold text-emerald-600 dark:text-emerald-400">{report.motmName}</span> · Penonton: <span className="font-mono tabular-nums">{report.attendance.toLocaleString('id-ID')}</span> · Cuaca: {weatherLabel(report.weather)} · Wasit: {report.refereeName}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveView('dashboard')}
+              className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
+            >
+              Kembali ke Dashboard
+            </button>
+          </div>
+
+          {/* Side-by-side Team Stats */}
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+            {([
+              ['Penguasaan Bola', `${report.homeStats.possession}%`, `${report.awayStats.possession}%`],
+              ['Tembakan (Tepat)', `${report.homeStats.shots} (${report.homeStats.shotsOnTarget})`, `${report.awayStats.shots} (${report.awayStats.shotsOnTarget})`],
+              ['Expected Goals (xG)', report.homeStats.xg.toFixed(2), report.awayStats.xg.toFixed(2)],
+              ['Umpan Akurat', `${report.homeStats.passesCompleted}/${report.homeStats.passes}`, `${report.awayStats.passesCompleted}/${report.awayStats.passes}`],
+              ['Tekel / Intersep', `${report.homeStats.tackles}/${report.homeStats.interceptions}`, `${report.awayStats.tackles}/${report.awayStats.interceptions}`],
+              ['Penyelamatan Kiper', report.homeStats.saves, report.awayStats.saves],
+              ['Pelanggaran / Sudut', `${report.homeStats.fouls} / ${report.homeStats.corners}`, `${report.awayStats.fouls} / ${report.awayStats.corners}`],
+              ['Jarak Tempuh (km)', report.homeStats.distanceKm.toFixed(1), report.awayStats.distanceKm.toFixed(1)],
+            ] as const).map(([label, hVal, aVal]) => (
+              <div key={label} className="p-3.5 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl">
+                <div className="text-slate-500 text-center mb-1.5">{label}</div>
+                <div className="flex justify-between font-mono font-bold text-sm tabular-nums">
+                  <span className="text-emerald-600 dark:text-emerald-400">{hVal}</span>
+                  <span className="text-sky-600 dark:text-sky-400">{aVal}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <MatchAnalyticsCharts report={report} homeName={homeClub.name} awayName={awayClub.name} />
+
+          {/* Player Ratings */}
+          <div className="grid md:grid-cols-2 gap-5">
+            {(['home', 'away'] as const).map((side) => (
+              <div key={side} className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+                <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 text-sm font-semibold">
+                  Rating Pemain — {side === 'home' ? homeClub.name : awayClub.name}
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="text-slate-500 border-b border-slate-200 dark:border-slate-800">
+                        <th className="py-2 pl-4 text-left">Pemain</th>
+                        <th className="py-2 px-1 text-left">Pos</th>
+                        <th className="py-2 px-1 text-right">G</th>
+                        <th className="py-2 px-1 text-right">A</th>
+                        <th className="py-2 px-1 text-right">xG</th>
+                        <th className="py-2 pr-4 text-right">Rating</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                      {report.playerRatings
+                        .filter((r) => r.team === side)
+                        .sort((a, b) => b.rating - a.rating)
+                        .map((r) => (
+                          <tr key={r.playerId}>
+                            <td className="py-2 pl-4 font-medium">{r.name}</td>
+                            <td className="py-2 px-1 font-mono text-slate-500">{r.position}</td>
+                            <td className="py-2 px-1 text-right font-mono tabular-nums">{r.goals}</td>
+                            <td className="py-2 px-1 text-right font-mono tabular-nums">{r.assists}</td>
+                            <td className="py-2 px-1 text-right font-mono tabular-nums">{r.xg.toFixed(2)}</td>
+                            <td className={`py-2 pr-4 text-right font-mono tabular-nums font-bold ${ratingTone(r.rating)}`}>{r.rating.toFixed(1)}</td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
