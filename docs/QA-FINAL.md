@@ -18,6 +18,8 @@ Tanggal verifikasi: 29 Desember 2026
 - Event "Hari Terbuka Akademi" memperbarui mood suporter dan mencatat toast hasil.
 - Reload dengan koneksi diputus memuat kembali shell PitchCommand.
 - Service worker aktif pada browser production preview.
+- Match Center live menampilkan kontrol pergantian, team talk, taktik, dan keyboard.
+- Pergantian live berhasil dipilih pada browser dan menghasilkan sisa match state yang dapat dilanjutkan.
 
 ## Audit Akhir
 

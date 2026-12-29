@@ -1052,6 +1052,56 @@ test('Instant Result and 2D Live share identical events, report, and keyframe me
   }
 });
 
+test('manual live substitution creates a substitution event and uses the bench player', () => {
+  const career = makeTestCareer();
+  const fixture = career.fixtures.find((f) =>
+    f.competitionType === 'league' &&
+    (f.homeClubId === career.userClubId || f.awayClubId === career.userClubId)
+  )!;
+  const userClub = career.clubs.find((c) => c.id === career.userClubId)!;
+  const opposingClub = career.clubs.find((c) =>
+    c.id === (fixture.homeClubId === career.userClubId ? fixture.awayClubId : fixture.homeClubId)
+  )!;
+  const tactic = career.tactics.find((t) => t.id === career.activeTacticId)!;
+  const userPlayers = career.players.filter((p) => p.clubId === userClub.id);
+  const starter = userPlayers.find((p) =>
+    p.primaryPosition !== 'GK' &&
+    tactic.slots.slice(0, 11).some((slot) => slot.playerId === p.id)
+  )!;
+  const bench = userPlayers.find((p) =>
+    p.id !== starter.id &&
+    p.primaryPosition === starter.primaryPosition &&
+    !tactic.slots.slice(0, 11).some((slot) => slot.playerId === p.id)
+  )!;
+  const side = fixture.homeClubId === userClub.id ? 'home' : 'away';
+
+  const out = simulateMatch({
+    fixture,
+    homeClub: fixture.homeClubId === userClub.id ? userClub : opposingClub,
+    awayClub: fixture.awayClubId === userClub.id ? userClub : opposingClub,
+    homePlayers: career.players.filter((p) => p.clubId === (fixture.homeClubId)),
+    awayPlayers: career.players.filter((p) => p.clubId === (fixture.awayClubId)),
+    generateKeyframes: true,
+    startMinute: 60,
+    manualSubstitutions: [{
+      side,
+      minute: 60,
+      outPlayerId: starter.id,
+      inPlayerId: bench.id,
+    }],
+  });
+
+  const subEvents = out.events.filter((event) =>
+    event.type === 'substitution' &&
+    event.playerId === bench.id &&
+    event.targetPlayerId === starter.id
+  );
+  assert.ok(
+    subEvents.length > 0,
+    `manual substitution must add a substitution event: starter=${starter?.name ?? 'none'}[${starter?.id}], bench=${bench?.name ?? 'none'}[${bench?.id}], subs=${out.events.filter((event) => event.type === 'substitution').map((event) => `${event.playerId}->${event.targetPlayerId}`).join(',')}`
+  );
+});
+
 test('tactical instructions measurably influence match events and VAR respects the fixture flag', () => {
   const career = makeTestCareer();
   const userId = career.userClubId;

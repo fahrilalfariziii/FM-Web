@@ -34,6 +34,12 @@ export interface SimulateMatchInput {
   teamTalkBonusAway?: number;
   weatherOverride?: MatchReport['weather'];
   knockout?: boolean;
+  manualSubstitutions?: Array<{
+    side: 'home' | 'away';
+    minute: number;
+    outPlayerId: string;
+    inPlayerId: string;
+  }>;
 }
 
 export interface SimulateMatchOutput {
@@ -656,6 +662,7 @@ export function simulateMatch(input: SimulateMatchInput): SimulateMatchOutput {
     teamTalkBonusAway = 0,
     weatherOverride,
     knockout = false,
+    manualSubstitutions = [],
   } = input;
 
   const rng = new SeededRng(fixture.seed);
@@ -883,6 +890,31 @@ export function simulateMatch(input: SimulateMatchInput): SimulateMatchOutput {
       isExtendedHighlight: true,
       commentary: `Pergantian ${teamName(team.side)}: ${candidate.player.name} masuk menggantikan ${outgoing.name}.`,
     });
+  };
+
+  const applyManualSubstitutions = (minute: number) => {
+    for (const sub of manualSubstitutions) {
+      if (sub.minute > minute) continue;
+      const team = sub.side === 'home' ? home : away;
+      const victim = team.slots.find((s) => s.player.id === sub.outPlayerId);
+      let candidate = team.bench.find((b) => b.player.id === sub.inPlayerId);
+      if (!candidate) {
+        const pool = sub.side === 'home' ? homePlayers : awayPlayers;
+        const replacement = pool.find((player) =>
+          player.id === sub.inPlayerId &&
+          !activeSlots(team).some((slot) => slot.player.id === player.id)
+        );
+        if (replacement) {
+          candidate = {
+            player: replacement,
+            position: replacement.primaryPosition,
+            fit: 70,
+          };
+        }
+      }
+      if (!victim || !candidate || team.subsUsed >= 5 || !victim.onPitch) continue;
+      performSub(team, victim, candidate);
+    }
   };
 
   const ballPos = (side: 'home' | 'away', adv: number, y: number) => ({
@@ -1571,6 +1603,8 @@ export function simulateMatch(input: SimulateMatchInput): SimulateMatchOutput {
       }
     }
   };
+
+  applyManualSubstitutions(startMinute);
 
   if (startMinute === 0) {
     curMinute = 1;

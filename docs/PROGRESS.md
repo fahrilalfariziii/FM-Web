@@ -19,7 +19,7 @@ Aturan kerja: setiap fase dikerjakan berurutan, wajib meninggalkan build yang bi
 | Fase 5 | PWA, mobile, optimasi | Selesai & terverifikasi |
 | Fase 6 | Testing & dokumentasi | Selesai & terverifikasi |
 
-Status verifikasi terakhir: `npm run test` 34/34 lulus, `npm run lint` bersih, `npm run build` sukses. PWA, mobile 375px/768px, reload offline, dan alur utama browser terverifikasi. Laporan akhir tersedia di `docs/QA-FINAL.md`.
+Status verifikasi terakhir: `npm run test` 35/35 lulus, `npm run lint` bersih, `npm run build` sukses. PWA, mobile 375px/768px, reload offline, Match Center live controls, dan alur utama browser terverifikasi. Laporan akhir tersedia di `docs/QA-FINAL.md`.
 
 ## Fase 0 — Quick Wins & Fondasi (Selesai)
 
@@ -143,7 +143,6 @@ Status verifikasi terakhir: `npm run test` 34/34 lulus, `npm run lint` bersih, `
 - Tim nasional belum bisa dikelola user; belum ada pemanggilan skuad, cedera saat tugas internasional, atau staf timnas.
 - Krisis keuangan baru memicu embargo dan penurunan kepercayaan dewan; belum ada penjualan paksa pemain atau pengurangan poin.
 - Browser desktop/mobile telah diuji untuk Quick Start, manajemen staf/suporter, transfer, akademi, dan navigasi utama.
-- Fase 2: pergantian pemain berjalan otomatis di engine; perubahan taktik dan pergantian manual saat pertandingan berjalan, team talk saat jeda/pasca-laga, serta kontrol keyboard belum dibuat.
+- Fase 2: pergantian pemain otomatis tetap tersedia, dengan pergantian manual, perubahan taktik live, team talk live, dan kontrol keyboard (Space, S, T, Escape) di Match Center.
 - Fase 2: visual 2D digerakkan keyframe hasil simulasi (bukan engine fisika terpisah); replay tersedia untuk laga yang menyimpan keyframe (terutama laga user).
 - Fase 2: simulasi satu laga berjalan sinkron di main thread (~8 ms/laga); belum dipindah ke Web Worker.
-- Perubahan Fase 0–2 belum di-commit ke git.

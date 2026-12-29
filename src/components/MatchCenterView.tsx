@@ -39,6 +39,17 @@ export function MatchCenterView() {
   const [teamTalkBonus, setTeamTalkBonus] = useState(0.03);
   const [liveSim, setLiveSim] = useState<ReturnType<typeof simulateMatch> | null>(null);
   const [displayMinute, setDisplayMinute] = useState(0);
+  const [liveDecisionOpen, setLiveDecisionOpen] = useState<'sub' | 'talk' | 'tactic' | null>(null);
+  const [liveSubOut, setLiveSubOut] = useState('');
+  const [liveSubIn, setLiveSubIn] = useState('');
+  const [liveSubstitutions, setLiveSubstitutions] = useState<Array<{
+    side: 'home' | 'away';
+    minute: number;
+    outPlayerId: string;
+    inPlayerId: string;
+  }>>([]);
+  const [liveTacticId, setLiveTacticId] = useState('');
+  const [liveTeamTalk, setLiveTeamTalk] = useState(teamTalkBonus);
 
   const frameFloatRef = useRef(0);
   const lastGoalRef = useRef(0);
@@ -123,6 +134,26 @@ export function MatchCenterView() {
     return () => cancelAnimationFrame(rafId);
   }, [mode, liveSim, speed, fixture, displayMinute, commitLiveMatchResult, settings.audioEnabled]);
 
+  useEffect(() => {
+    if (mode !== 'live') return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+      if (event.key === 'Escape') {
+        setLiveDecisionOpen(null);
+      } else if (event.key === ' ') {
+        event.preventDefault();
+        setSpeed((current) => current === 0 ? 2 : 0);
+      } else if (event.key.toLowerCase() === 's') {
+        setLiveDecisionOpen((current) => current === 'sub' ? null : 'sub');
+      } else if (event.key.toLowerCase() === 't') {
+        setLiveDecisionOpen((current) => current === 'talk' ? null : 'talk');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mode]);
+
   if (!career || !fixture) {
     return (
       <div className="p-8 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl text-center space-y-3">
@@ -149,6 +180,13 @@ export function MatchCenterView() {
   const homeClub = career.clubs.find((c) => c.id === fixture.homeClubId)!;
   const awayClub = career.clubs.find((c) => c.id === fixture.awayClubId)!;
   const activeTac = career.tactics.find((t) => t.id === career.activeTacticId);
+  const userClub = career.clubs.find((c) => c.id === career.userClubId);
+  const userSide = userClub?.id === homeClub.id ? 'home' : userClub?.id === awayClub.id ? 'away' : null;
+  const userTactic = career.tactics.find((t) => t.id === liveTacticId) ?? activeTac;
+  const startingIds = new Set((userTactic?.slots ?? []).slice(0, 11).map((slot) => slot.playerId).filter(Boolean));
+  const userPlayers = career.players.filter((p) => p.clubId === career.userClubId);
+  const liveStartingPlayers = userPlayers.filter((p) => startingIds.has(p.id));
+  const liveBenchPlayers = userPlayers.filter((p) => !startingIds.has(p.id) && !p.injury);
 
   const startLiveMatch = () => {
     const hPlayers = career.players.filter((p) => p.clubId === homeClub.id);
@@ -170,6 +208,12 @@ export function MatchCenterView() {
     lastGoalRef.current = 0;
     setDisplayMinute(1);
     setSpeed(detailDefaults.speed);
+    setLiveDecisionOpen(null);
+    setLiveSubstitutions([]);
+    setLiveSubOut('');
+    setLiveSubIn('');
+    setLiveTacticId(career.activeTacticId);
+    setLiveTeamTalk(teamTalkBonus);
     setLiveSim(out);
     setMode('live');
     playSfx('whistle', settings.audioEnabled);
@@ -228,6 +272,56 @@ export function MatchCenterView() {
     const awayStats = computeTeamStatsFromEvents(upToNow, 'away', 100 - homePoss);
     return { homePoss, awayPoss: 100 - homePoss, homeStats, awayStats };
   }, [isTimelineMode, mode, liveSim, fixture, displayMinute]);
+
+  const resimulateFromLiveMinute = (
+    tacticId: string,
+    teamTalk: number,
+    substitutions: typeof liveSubstitutions
+  ) => {
+    if (!liveSim || !fixture) return;
+    const minute = displayMinute;
+    const existingEvents = liveSim.events.filter((event) => event.minute <= minute);
+    const existingKeyframes = liveSim.keyframes.filter((keyframe) => keyframe.minute <= minute);
+    const initialHomeScore = existingEvents.filter(
+      (event) => event.team === 'home' && (event.type === 'goal' || event.type === 'penalty_scored')
+    ).length;
+    const initialAwayScore = existingEvents.filter(
+      (event) => event.team === 'away' && (event.type === 'goal' || event.type === 'penalty_scored')
+    ).length;
+    const tactic = career.tactics.find((t) => t.id === tacticId);
+    const remaining = simulateMatch({
+      fixture,
+      homeClub,
+      awayClub,
+      homePlayers: career.players.filter((p) => p.clubId === homeClub.id),
+      awayPlayers: career.players.filter((p) => p.clubId === awayClub.id),
+      homeTactic: homeClub.id === career.userClubId ? tactic : undefined,
+      awayTactic: awayClub.id === career.userClubId ? tactic : undefined,
+      generateKeyframes: true,
+      startMinute: minute,
+      initialHomeScore,
+      initialAwayScore,
+      teamTalkBonusHome: homeClub.id === career.userClubId ? teamTalk : 0,
+      teamTalkBonusAway: awayClub.id === career.userClubId ? teamTalk : 0,
+      knockout: isKnockoutFixture(fixture),
+      manualSubstitutions: substitutions,
+    });
+    const combinedEvents = [
+      ...existingEvents,
+      ...remaining.events.filter((event) => event.minute > minute),
+    ];
+    const combinedKeyframes = [
+      ...existingKeyframes,
+      ...remaining.keyframes.filter((keyframe) => keyframe.minute > minute),
+    ];
+    setLiveSim({
+      ...remaining,
+      events: combinedEvents,
+      keyframes: combinedKeyframes,
+      report: liveSim.report,
+    });
+    frameFloatRef.current = Math.max(0, existingKeyframes.length - 1);
+  };
 
   const weatherLabel = (w: string) => {
     const map: Record<string, string> = {
@@ -382,6 +476,32 @@ export function MatchCenterView() {
                 ))}
               </div>
 
+              {mode === 'live' && userSide && (
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setLiveDecisionOpen((current) => current === 'sub' ? null : 'sub')}
+                    className="px-2.5 py-1.5 text-xs rounded-md border border-slate-300 dark:border-slate-700 cursor-pointer"
+                  >
+                    Pergantian (S)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLiveDecisionOpen((current) => current === 'talk' ? null : 'talk')}
+                    className="px-2.5 py-1.5 text-xs rounded-md border border-slate-300 dark:border-slate-700 cursor-pointer"
+                  >
+                    Team Talk (T)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLiveDecisionOpen((current) => current === 'tactic' ? null : 'tactic')}
+                    className="px-2.5 py-1.5 text-xs rounded-md border border-slate-300 dark:border-slate-700 cursor-pointer"
+                  >
+                    Taktik
+                  </button>
+                </div>
+              )}
+
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -423,6 +543,124 @@ export function MatchCenterView() {
                 </button>
               </div>
             </div>
+
+            {mode === 'live' && liveDecisionOpen && (
+              <div className="p-3.5 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl">
+                {liveDecisionOpen === 'sub' && (
+                  <div className="grid sm:grid-cols-[1fr_1fr_auto] gap-2 items-end">
+                    <label className="block space-y-1 text-xs">
+                      <span className="text-slate-500">Pemain Keluar</span>
+                      <select
+                        value={liveSubOut}
+                        onChange={(event) => setLiveSubOut(event.target.value)}
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]"
+                      >
+                        <option value="">Pilih starter</option>
+                        {liveStartingPlayers.map((player) => (
+                          <option key={player.id} value={player.id}>
+                            {player.name} ({player.primaryPosition})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="block space-y-1 text-xs">
+                      <span className="text-slate-500">Pemain Masuk</span>
+                      <select
+                        value={liveSubIn}
+                        onChange={(event) => setLiveSubIn(event.target.value)}
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]"
+                      >
+                        <option value="">Pilih cadangan</option>
+                        {liveBenchPlayers.map((player) => (
+                          <option key={player.id} value={player.id}>
+                            {player.name} ({player.primaryPosition})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      disabled={!liveSubOut || !liveSubIn || liveSubstitutions.filter((sub) => sub.side === userSide).length >= 5}
+                      onClick={() => {
+                        if (!liveSubOut || !liveSubIn || !userSide) return;
+                        const sub: typeof liveSubstitutions[number] = {
+                          side: userSide,
+                          minute: displayMinute,
+                          outPlayerId: liveSubOut,
+                          inPlayerId: liveSubIn,
+                        };
+                        const nextSubstitutions = [...liveSubstitutions, sub];
+                        setLiveSubstitutions(nextSubstitutions);
+                        setLiveSubOut('');
+                        setLiveSubIn('');
+                        setLiveDecisionOpen(null);
+                        resimulateFromLiveMinute(liveTacticId, liveTeamTalk, nextSubstitutions);
+                        setSpeed(0);
+                      }}
+                      className="px-4 py-2.5 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white cursor-pointer"
+                    >
+                      Terapkan
+                    </button>
+                  </div>
+                )}
+
+                {liveDecisionOpen === 'talk' && (
+                  <div className="flex flex-wrap items-end gap-2">
+                    {([
+                      [0.05, 'Tegas'],
+                      [0.03, 'Mendukung'],
+                      [0.01, 'Fokus Taktik'],
+                    ] as const).map(([bonus, label]) => (
+                      <button
+                        key={bonus}
+                        type="button"
+                        onClick={() => {
+                          setLiveTeamTalk(bonus);
+                          setLiveDecisionOpen(null);
+                          resimulateFromLiveMinute(liveTacticId, bonus, liveSubstitutions);
+                        }}
+                        className={`px-3 py-2 text-xs rounded-lg border cursor-pointer ${
+                          liveTeamTalk === bonus
+                            ? 'border-emerald-500 text-emerald-600 dark:text-emerald-400'
+                            : 'border-slate-300 dark:border-slate-700'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {liveDecisionOpen === 'tactic' && (
+                  <div className="flex flex-wrap items-end gap-2">
+                    <label className="block space-y-1 text-xs grow max-w-sm">
+                      <span className="text-slate-500">Preset Taktik untuk Sisa Pertandingan</span>
+                      <select
+                        value={liveTacticId}
+                        onChange={(event) => setLiveTacticId(event.target.value)}
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]"
+                      >
+                        {career.tactics.map((tactic) => (
+                          <option key={tactic.id} value={tactic.id}>
+                            {tactic.name} ({tactic.formation})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLiveDecisionOpen(null);
+                        resimulateFromLiveMinute(liveTacticId, liveTeamTalk, liveSubstitutions);
+                      }}
+                      className="px-4 py-2.5 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
+                    >
+                      Terapkan Taktik
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
 
             {viewMode !== 'commentary' && (
               <MatchCanvas2D
