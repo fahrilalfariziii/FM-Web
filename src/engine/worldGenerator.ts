@@ -4,6 +4,7 @@ import {
   generateContinentalGroupFixtures,
   generateDomesticCupFixtures,
   generateInternationalFixtures,
+  generateInternationalQualificationFixtures,
   generateLeagueFixtures,
 } from './competitionEngine';
 import type {
@@ -547,6 +548,9 @@ export function generateInitialCareer(opts: CreateWorldOptions): CareerState {
         boardConfidence: 72,
         boardConfidenceHistory: [{ date: startDate, value: 72 }],
         boardObjectives: [],
+        boardUltimatumFailures: 0,
+        boardUltimatumActive: false,
+        ownerInvestmentLevel: 55,
         sponsors: [
           {
             id: `${clubCanonicalId}-sp-main`,
@@ -716,6 +720,7 @@ export function generateInitialCareer(opts: CreateWorldOptions): CareerState {
       color: ['#dc2626', '#1e3a8a', '#eab308', '#2563eb', '#ec4899', '#16a34a', '#0ea5e9'][idx % 7],
       squadIds: natPlayers.map((p) => p.id),
       recentResults: ['W', 'D', 'W', 'L', 'W'].slice(0, 4),
+      isUserManaged: country === userClub.country,
     };
   });
 
@@ -737,6 +742,7 @@ export function generateInitialCareer(opts: CreateWorldOptions): CareerState {
     })
   );
   fixtures.push(...generateInternationalFixtures(nationalTeams, season, startDate, masterSeed));
+  fixtures.push(...generateInternationalQualificationFixtures(nationalTeams, season, startDate, masterSeed));
 
   const initialNews: NewsItem[] = [
     {
@@ -810,6 +816,10 @@ export function generateInitialCareer(opts: CreateWorldOptions): CareerState {
     isRetired: false,
     salary: Math.round(userClub.wageBudget * 0.06),
   };
+
+  for (const team of nationalTeams) {
+    if (team.isUserManaged) team.managerName = manager.name;
+  }
 
   // Seed initial job vacancies for Journeyman feel
   const otherPlayable = clubs.filter((c) => c.id !== userClub.id && opts.playableLeagueIds.includes(c.leagueId));

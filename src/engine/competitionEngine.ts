@@ -395,7 +395,7 @@ export function computeInternationalStandings(
     });
   }
   const played = fixtures
-    .filter((f) => f.competitionType === 'international' && f.season === season && f.played && f.homeScore !== undefined && f.awayScore !== undefined)
+    .filter((f) => f.competitionType === 'international' && f.season === season && !f.roundName?.startsWith('Kualifikasi') && f.played && f.homeScore !== undefined && f.awayScore !== undefined)
     .sort((a, b) => a.date.localeCompare(b.date));
   for (const f of played) {
     const h = rows.get(f.homeClubId);
@@ -425,6 +425,50 @@ export function computeInternationalStandings(
   return Array.from(rows.values())
     .map((r) => ({ ...r, goalDiff: r.goalsFor - r.goalsAgainst }))
     .sort((a, b) => b.points - a.points || b.goalDiff - a.goalDiff || b.goalsFor - a.goalsFor || a.teamName.localeCompare(b.teamName));
+}
+
+export function generateInternationalQualificationFixtures(
+  teams: NationalTeam[],
+  season: number,
+  startDate: string,
+  masterSeed: number
+): MatchFixture[] {
+  const fixtures: MatchFixture[] = [];
+  const regions = new Map<string, NationalTeam[]>();
+  for (const team of teams) {
+    const group = regions.get(team.region) ?? [];
+    group.push(team);
+    regions.set(team.region, group);
+  }
+
+  for (const [region, regionTeams] of regions) {
+    const pool = regionTeams.slice(0, 8);
+    for (let i = 0; i < pool.length; i++) {
+      for (let j = i + 1; j < pool.length; j++) {
+        const home = j % 2 === 0 ? pool[i] : pool[j];
+        const away = home.id === pool[i].id ? pool[j] : pool[i];
+        const matchday = i + 1;
+        const date = addDays(startDate, 14 + i * 14);
+        fixtures.push({
+          id: `intl-qual-${region}-${season}-${i}-${j}`,
+          season,
+          competitionType: 'international',
+          competitionId: `intl-qual-${region}-${season}`,
+          competitionName: `Kualifikasi ${region}`,
+          roundName: `Kualifikasi ${region}`,
+          matchday,
+          date,
+          homeClubId: home.id,
+          awayClubId: away.id,
+          homeName: home.name,
+          awayName: away.name,
+          seed: SeededRng.combine(masterSeed, season, region, i, j, home.id, away.id),
+          played: false,
+        });
+      }
+    }
+  }
+  return fixtures.sort((a, b) => a.date.localeCompare(b.date) || a.competitionId.localeCompare(b.competitionId));
 }
 
 export function generateInternationalFixtures(

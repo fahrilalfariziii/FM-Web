@@ -654,6 +654,16 @@ export function simulateInternationalFixture(state: CareerState, fx: MatchFixtur
   // Player international stats
   for (const p of homeSquad.top) p.intlCaps += 1;
   for (const p of awaySquad.top) p.intlCaps += 1;
+  for (const p of [...homeSquad.top, ...awaySquad.top]) {
+    if (!p.injury && rng.chance(0.012)) {
+      p.injury = {
+        type: 'Cedera tugas internasional',
+        severity: 'minor',
+        weeksRemaining: rng.int(1, 3),
+        returnDate: addDays(state.currentDate, rng.int(7, 21)),
+      };
+    }
+  }
   const creditScorer = (squad: typeof state.players, goals: number) => {
     if (goals <= 0 || squad.length === 0) return;
     const attackers = squad.filter((p) => ['ST', 'LW', 'RW', 'AM', 'CM', 'LM', 'RM'].includes(p.primaryPosition));
@@ -911,6 +921,101 @@ export function resolveNewsChoice(state: CareerState, newsId: string, choiceId: 
   return true;
 }
 
+export function toggleNationalCallup(state: CareerState, teamId: string, playerId: string): { ok: boolean; message: string } {
+  const team = state.nationalTeams.find((candidate) => candidate.id === teamId);
+  const player = state.players.find((candidate) => candidate.id === playerId);
+  if (!team || !team.isUserManaged || !player) return { ok: false, message: 'Tim nasional atau pemain tidak tersedia.' };
+  const country = team.name.replace(/^Timnas\s+/i, '');
+  if (player.nationality !== country) return { ok: false, message: 'Pemain tidak memenuhi kewarganegaraan tim nasional.' };
+
+  if (team.squadIds.includes(playerId)) {
+    team.squadIds = team.squadIds.filter((id) => id !== playerId);
+    return { ok: true, message: `${player.name} dilepas dari skuad ${team.name}.` };
+  }
+  if (team.squadIds.length >= 23) return { ok: false, message: 'Skuad tim nasional sudah mencapai 23 pemain.' };
+  team.squadIds.push(playerId);
+  state.news.unshift({
+    id: `news-intl-callup-${team.id}-${player.id}-${state.currentWeek}`,
+    date: state.currentDate,
+    category: 'international',
+    urgency: 'normal',
+    title: `${player.name} Dipanggil ${team.name}`,
+    body: `${player.name} masuk dalam skuad pilihan untuk tugas internasional ${team.name}.`,
+    sender: team.managerName,
+    read: false,
+    relatedPlayerId: player.id,
+  });
+  return { ok: true, message: `${player.name} dipanggil ke ${team.name}.` };
+}
+
+export function forceBoardSale(state: CareerState, playerId: string): { ok: boolean; message: string } {
+  const club = state.clubs.find((candidate) => candidate.id === state.userClubId);
+  const player = state.players.find((candidate) => candidate.id === playerId && candidate.clubId === state.userClubId);
+  if (!club || !player) return { ok: false, message: 'Pemain pilihan tidak berada di skuad klub.' };
+
+  const month = parseInt(state.currentDate.slice(5, 7), 10);
+  const fee = Math.max(250_000, Math.round(player.marketValue * 0.82));
+  const buyers = state.clubs
+    .filter((candidate) => {
+      if (candidate.id === club.id || candidate.balance < fee) return false;
+      const league = state.leagues.find((item) => item.id === candidate.leagueId);
+      return Boolean(league?.rules.transferWindowMonths.includes(month));
+    })
+    .sort((a, b) => b.reputation - a.reputation);
+
+  for (const buyer of buyers) {
+    const offer = {
+      id: `tr-board-forced-${state.currentWeek}-${player.id}`,
+      playerId: player.id,
+      playerName: player.name,
+      fromClubId: club.id,
+      fromClubName: club.name,
+      toClubId: buyer.id,
+      toClubName: buyer.name,
+      type: 'permanent' as const,
+      fee,
+      installments: 0,
+      addOns: 0,
+      sellOnPct: 0,
+      buyBackFee: 0,
+      wage: player.contract.wage,
+      contractYears: 3,
+      signingOnFee: 0,
+      agentFee: 0,
+      releaseClause: Math.round(player.marketValue * 2),
+      rolePromise: 'regular' as const,
+      status: 'accepted' as const,
+      stageNotes: 'Penjualan wajib atas instruksi dewan',
+      createdDate: state.currentDate,
+      updatedDate: state.currentDate,
+      direction: 'outgoing' as const,
+    };
+    if (finalizeTransfer(state, offer)) {
+      club.boardConfidence = clamp(club.boardConfidence - 8, 5, 100);
+      club.supporterMood = clamp(club.supporterMood - 5, 10, 100);
+      club.ownerInvestmentLevel = clamp((club.ownerInvestmentLevel ?? 55) - 4, 0, 100);
+      state.news.unshift({
+        id: `news-board-forced-sale-${player.id}-${state.season}`,
+        date: state.currentDate,
+        category: 'board',
+        urgency: 'urgent',
+        title: `Dewan Memaksa Penjualan ${player.name}`,
+        body: `${club.name} menjual ${player.name} ke ${buyer.name} senilai €${fee.toLocaleString('en-US')} atas instruksi dewan.`,
+        sender: club.presidentName,
+        read: false,
+        relatedPlayerId: player.id,
+        relatedClubId: buyer.id,
+      });
+      state.activityLog.unshift({
+        date: state.currentDate,
+        text: `Penjualan paksa dewan: ${player.name} → ${buyer.name}`,
+      });
+      return { ok: true, message: `Dewan menyelesaikan penjualan ${player.name} ke ${buyer.name}.` };
+    }
+  }
+  return { ok: false, message: 'Tidak ada klub atau jendela transfer yang dapat menyelesaikan penjualan paksa.' };
+}
+
 export function hostCommunityEvent(state: CareerState, type: 'academy' | 'charity' | 'fan_meeting'): { ok: boolean; message: string } {
   const club = state.clubs.find((c) => c.id === state.userClubId);
   if (!club) return { ok: false, message: 'Klub aktif tidak ditemukan.' };
@@ -1156,6 +1261,100 @@ export function processPhase4Weekly(state: CareerState, rng: SeededRng): string[
         : position <= objective.targetValue + 2
           ? 'at_risk'
           : 'failed';
+
+      if (objective.status === 'failed') {
+        club.boardUltimatumFailures = (club.boardUltimatumFailures ?? 0) + 1;
+        if ((club.boardUltimatumFailures ?? 0) >= 2 && !club.boardUltimatumActive) {
+          club.boardUltimatumActive = true;
+          club.boardUltimatumDeadlineDate = addDays(state.currentDate, 56);
+          club.boardConfidence = clamp(club.boardConfidence - 12, 5, 100);
+          highlights.push('Dewan mengeluarkan ultimatum manajerial.');
+          state.news.unshift({
+            id: `news-board-ultimatum-${state.season}-${club.boardUltimatumFailures}`,
+            date: state.currentDate,
+            category: 'board',
+            urgency: 'urgent',
+            title: 'Ultimatum Dewan kepada Manajer',
+            body: `Dewan memberi tenggat 8 pekan untuk memperbaiki posisi liga. Kegagalan berulang dapat berakhir dengan pemecatan manajer.`,
+            sender: club.presidentName,
+            read: false,
+          });
+        }
+      } else if (objective.status === 'on_track') {
+        club.boardUltimatumFailures = 0;
+        club.boardConfidence = clamp(club.boardConfidence + 2, 5, 100);
+        if (club.boardUltimatumActive) {
+          club.boardUltimatumActive = false;
+          club.boardUltimatumDeadlineDate = undefined;
+          highlights.push('Ultimatum dewan dicabut setelah target kembali tercapai.');
+          state.news.unshift({
+            id: `news-board-recovered-${state.season}-${state.currentWeek}`,
+            date: state.currentDate,
+            category: 'board',
+            urgency: 'normal',
+            title: 'Kepercayaan Dewan Mulai Pulih',
+            body: 'Perbaikan performa liga membuat dewan mencabut ultimatum dan memulihkan kepercayaan manajer.',
+            sender: club.presidentName,
+            read: false,
+          });
+        }
+      }
+
+      if (
+        club.boardUltimatumActive &&
+        club.boardUltimatumDeadlineDate &&
+        club.boardUltimatumDeadlineDate <= state.currentDate &&
+        objective.status === 'failed'
+      ) {
+        state.manager.isUnemployed = true;
+        club.boardConfidence = clamp(club.boardConfidence - 20, 5, 100);
+        highlights.push('Dewan memecat manajer setelah ultimatum gagal.');
+        state.news.unshift({
+          id: `news-board-fire-${state.season}-${state.currentWeek}`,
+          date: state.currentDate,
+          category: 'board',
+          urgency: 'urgent',
+          title: 'Manajer Diberhentikan oleh Dewan',
+          body: `Dewan memutuskan pemecatan manajer setelah target liga tidak terpenuhi hingga batas ultimatum.`,
+          sender: club.presidentName,
+          read: false,
+        });
+      }
+    }
+  }
+
+  if (!club.ownerNextReviewDate || club.ownerNextReviewDate <= state.currentDate) {
+    club.ownerNextReviewDate = addDays(state.currentDate, 56);
+    if (club.boardConfidence < 35) {
+      club.ownerInvestmentLevel = clamp((club.ownerInvestmentLevel ?? 55) - 12, 0, 100);
+      club.transferBudget = Math.max(0, Math.round(club.transferBudget * 0.9));
+      highlights.push('Pemilik mengurangi dukungan investasi karena kepercayaan rendah.');
+      state.news.unshift({
+        id: `news-owner-cut-${state.season}-${state.currentWeek}`,
+        date: state.currentDate,
+        category: 'board',
+        urgency: 'urgent',
+        title: 'Pemilik Mengurangi Dukungan Klub',
+        body: 'Kepercayaan dewan yang rendah membuat pemilik menunda investasi dan menurunkan anggaran transfer.',
+        sender: club.ownerName,
+        read: false,
+      });
+    } else if (club.boardConfidence >= 85) {
+      const investment = 2_000_000;
+      recordTransaction(state.financeLedger, club, state.currentDate, 'other', investment, 'Investasi pemilik setelah pencapaian dewan');
+      club.ownerInvestmentLevel = clamp((club.ownerInvestmentLevel ?? 55) + 10, 0, 100);
+      club.transferBudget += Math.round(investment * 0.75);
+      highlights.push('Pemilik menambah investasi setelah pencapaian dewan.');
+      state.news.unshift({
+        id: `news-owner-invest-${state.season}-${state.currentWeek}`,
+        date: state.currentDate,
+        category: 'board',
+        urgency: 'normal',
+        title: 'Pemilik Menambah Investasi',
+        body: 'Kepercayaan dewan yang kuat mendorong pemilik menambah dana operasional dan anggaran transfer.',
+        sender: club.ownerName,
+        read: false,
+      });
     }
   }
 

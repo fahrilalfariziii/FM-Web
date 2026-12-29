@@ -27,12 +27,14 @@ export function ClubFinanceView() {
     fireStaffMember,
     renewStaffContract,
     hostCommunityEvent,
+    forceBoardSale,
     applyForJob,
     resignOrRetire,
     activeRoute,
     navigateTo,
   } = useGameStore();
   const [tab, setTab] = useState<'overview' | 'finance' | 'wages' | 'facilities' | 'staff' | 'supporters' | 'jobs'>('overview');
+  const [forcedSalePlayerId, setForcedSalePlayerId] = useState('');
   const [confirmState, setConfirmState] = useState<{
     title: string;
     description: string;
@@ -58,6 +60,9 @@ export function ClubFinanceView() {
   const club = career.clubs.find((c) => c.id === career.userClubId)!;
   const facilities = career.facilities.filter((f) => f.clubId === club.id);
   const clubStaff = career.staff.filter((s) => s.clubId === club.id);
+  const forcedSaleCandidates = career.players
+    .filter((p) => p.clubId === club.id && !p.isYouth)
+    .sort((a, b) => b.marketValue - a.marketValue);
   const freeStaff = career.staff.filter((s) => s.clubId === null).slice(0, 10);
   const weeklyPlayerWages = calculateWeeklyWageBill(career.players, club.id);
   const weeklyStaffWages = calculateWeeklyStaffWages(career.staff, club.id);
@@ -158,11 +163,56 @@ export function ClubFinanceView() {
             <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800"><span className="text-slate-500">Mood Suporter</span><span className="font-mono">{club.supporterMood}%</span></div>
             <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800"><span className="text-slate-500">Basis Fans</span><span className="font-mono tabular-nums">{club.fanBase.toLocaleString('id-ID')}</span></div>
             <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800"><span className="text-slate-500">Reputasi Klub</span><span className="font-mono">{club.reputation}</span></div>
+            <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
+              <span className="text-slate-500">Dukungan Pemilik</span>
+              <span className="font-mono">{club.ownerInvestmentLevel ?? 55}/100</span>
+            </div>
+            <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
+              <span className="text-slate-500">Ultimatum Dewan</span>
+              <span className={club.boardUltimatumActive ? 'font-semibold text-rose-500' : 'text-slate-500'}>
+                {club.boardUltimatumActive
+                  ? `Aktif s/d ${formatDate(club.boardUltimatumDeadlineDate ?? career.currentDate, settings.language)}`
+                  : `${club.boardUltimatumFailures ?? 0} kegagalan berturut-turut`}
+              </span>
+            </div>
             <div className="flex justify-between py-1.5">
               <span className="text-slate-500">Kepatuhan Anggaran Gaji</span>
               <span className={`font-mono font-semibold ${weeklyPlayerWages + weeklyStaffWages > club.wageBudget ? 'text-rose-500' : 'text-emerald-600 dark:text-emerald-400'}`}>
                 {weeklyPlayerWages + weeklyStaffWages > club.wageBudget ? 'Melebihi Batas' : 'Aman'}
               </span>
+            </div>
+            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
+              <label className="block space-y-1">
+                <span className="text-slate-500">Instruksi Penjualan Paksa Dewan</span>
+                <select
+                  value={forcedSalePlayerId}
+                  onChange={(event) => setForcedSalePlayerId(event.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]"
+                >
+                  <option value="">Pilih pemain</option>
+                  {forcedSaleCandidates.map((player) => (
+                    <option key={player.id} value={player.id}>
+                      {player.name} ({player.primaryPosition} · {formatMoney(player.marketValue, settings.currency)})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                disabled={!forcedSalePlayerId}
+                onClick={() =>
+                  setConfirmState({
+                    title: 'Laksanakan Penjualan Paksa Dewan?',
+                    description: 'Dewan akan menjual pemain pilihan ke klub dengan anggaran dan jendela transfer yang sesuai. Kepercayaan dewan serta mood suporter dapat turun.',
+                    tone: 'warning',
+                    confirmLabel: 'Jual Pemain',
+                    action: () => forceBoardSale(forcedSalePlayerId),
+                  })
+                }
+                className="w-full py-2 text-xs font-semibold rounded-lg border border-rose-500/50 text-rose-500 disabled:opacity-50 cursor-pointer"
+              >
+                Eksekusi Penjualan Paksa
+              </button>
             </div>
             <button
               type="button"

@@ -6,7 +6,7 @@ import type { MatchFixture } from '../engine/types';
 import { ClubCrest } from './ClubCrest';
 
 export function CompetitionsView() {
-  const { career, settings, activeRoute, navigateTo, setActiveFixtureId, setActiveView, setSelectedPlayerId } = useGameStore();
+  const { career, settings, activeRoute, navigateTo, setActiveFixtureId, setActiveView, setSelectedPlayerId, toggleNationalCallup } = useGameStore();
   const [selectedLeagueId, setSelectedLeagueId] = useState(career?.userLeagueId ?? '');
   const [tab, setTab] = useState<'overview' | 'table' | 'fixtures' | 'cups' | 'clubs' | 'stats' | 'international' | 'history'>('table');
   const [fixtureFilter, setFixtureFilter] = useState<'all' | 'upcoming' | 'played'>('all');
@@ -428,6 +428,49 @@ export function CompetitionsView() {
               </div>
             )}
           </div>
+
+          {career.nationalTeams.filter((team) => team.isUserManaged).map((team) => {
+            const country = team.name.replace(/^Timnas\s+/i, '');
+            const eligible = career.players
+              .filter((player) => player.nationality === country && !player.isYouth)
+              .sort((a, b) => b.currentAbility - a.currentAbility);
+            return (
+              <div key={team.id} className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+                <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-sm font-semibold">Manajemen Skuad {team.name}</div>
+                    <div className="text-xs text-slate-500 mt-0.5">{team.squadIds.length}/23 pemain dipanggil</div>
+                  </div>
+                  <span className="text-xs text-slate-500">Manajer: {team.managerName}</span>
+                </div>
+                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2 p-3 max-h-[360px] overflow-y-auto">
+                  {eligible.map((player) => {
+                    const called = team.squadIds.includes(player.id);
+                    return (
+                      <button
+                        key={player.id}
+                        type="button"
+                        onClick={() => toggleNationalCallup(team.id, player.id)}
+                        className={`p-3 rounded-lg border text-left text-xs cursor-pointer ${
+                          called
+                            ? 'border-emerald-500/50 bg-emerald-500/8'
+                            : 'border-slate-200 dark:border-slate-800'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold">{player.name}</span>
+                          <span className="font-mono text-slate-500">{player.primaryPosition}</span>
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-1">
+                          {called ? 'Dipanggil tim nasional' : 'Belum dipanggil'}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
 
           <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 text-sm font-semibold">Ranking Dunia & Tim Nasional</div>

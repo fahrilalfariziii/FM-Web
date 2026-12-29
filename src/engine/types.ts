@@ -370,6 +370,11 @@ export interface Club {
   recordTransferIn?: { player: string; fee: number; season: number };
   recordTransferOut?: { player: string; fee: number; season: number };
   recordGoalscorer?: { player: string; goals: number };
+  boardUltimatumFailures?: number;
+  boardUltimatumActive?: boolean;
+  boardUltimatumDeadlineDate?: string;
+  ownerInvestmentLevel?: number;
+  ownerNextReviewDate?: string;
 }
 
 export interface LeagueRules {

@@ -19,7 +19,7 @@ Aturan kerja: setiap fase dikerjakan berurutan, wajib meninggalkan build yang bi
 | Fase 5 | PWA, mobile, optimasi | Selesai & terverifikasi |
 | Fase 6 | Testing & dokumentasi | Selesai & terverifikasi |
 
-Status verifikasi terakhir: `npm run test` 36/36 lulus, `npm run lint` bersih, `npm run build` sukses. PWA, mobile 375px/768px, reload offline, Match Center live controls, advance-week Web Worker, knockout dua leg, dan alur utama browser terverifikasi. Laporan akhir tersedia di `docs/QA-FINAL.md`.
+Status verifikasi terakhir: `npm run test` 39/39 lulus, `npm run lint` bersih, `npm run build` sukses. PWA, mobile 375px/768px, reload offline, Match Center, worker advance-week, knockout dua leg, kualifikasi tim nasional, dan konsekuensi dewan/pemilik terverifikasi. Laporan akhir tersedia di `docs/QA-FINAL.md`.
 
 ## Fase 0 — Quick Wins & Fondasi (Selesai)
 
@@ -158,13 +158,32 @@ Status verifikasi terakhir: `npm run test` 36/36 lulus, `npm run lint` bersih, `
 - [x] Pemenang dihitung dari agregat, gol tandang, dan adu penalti.
 - [x] UI kompetisi menampilkan label leg dan agregat ketika kedua leg dimainkan.
 
+### Paket 4 — Kualifikasi dan Kompetisi Internasional (Selesai)
+
+- [x] Jadwal kualifikasi regional dijadwalkan tiap musim.
+- [x] Caps, gol, cedera tugas internasional, Elo, dan ranking tetap diperbarui.
+- [x] Standings kejuaraan internasional tidak tercampur dengan fixture kualifikasi.
+
+### Paket 5 — Manajemen Tim Nasional User (Selesai)
+
+- [x] Tim nasional klub negara manajer ditandai sebagai managed team.
+- [x] UI tim nasional menampilkan pemain eligible dan status pemanggilan.
+- [x] Pemanggilan atau pelepasan pemain dibatasi maksimal 23 dan disimpan ke state karier.
+
+### Paket 6 — Konsekuensi Dewan dan Pemilik (Selesai)
+
+- [x] Dewan dapat memaksa penjualan pemain ke klub lain dengan ledger dan penurunan kepercayaan.
+- [x] Ultimatum aktif setelah kegagalan target berulang, dengan tenggat pemecatan manajer.
+- [x] Pemilik menambah atau mengurangi investasi berdasarkan kepercayaan dewan.
+- [x] Kepercayaan dewan pulih setelah target kembali tercapai.
+
 ## Keterbatasan Diketahui Saat Ini
 
 - Kontinental: 7 grup × 3 tim → 8 besar knockout (juara grup + runner-up terbaik); format dapat disesuaikan dengan jumlah liga.
-- Internasional: round-robin satu grup, belum ada kualifikasi Piala Dunia/turnamen regional.
+- Internasional: kualifikasi regional dan round-robin kejuaraan tersedia; format Piala Dunia/turnamen regional yang lebih kompleks masih dapat diperluas.
 - Piala domestik dan Piala Super tetap menggunakan knockout satu leg; kontinental dan playoff promosi menggunakan dua leg.
-- Tim nasional belum bisa dikelola user; belum ada pemanggilan skuad, cedera saat tugas internasional, atau staf timnas.
-- Krisis keuangan baru memicu embargo dan penurunan kepercayaan dewan; belum ada penjualan paksa pemain atau pengurangan poin.
+- Timnas belum memiliki staf khusus dan manajemen taktik nasional terpisah; pemanggilan skuad, cedera tugas internasional, kualifikasi, dan ranking sudah tersedia.
+- Krisis keuangan memicu embargo, penurunan kepercayaan dewan, penjualan paksa oleh dewan, ultimatum, dan investasi pemilik; pengurangan poin otomatis masih belum tersedia.
 - Browser desktop/mobile telah diuji untuk Quick Start, manajemen staf/suporter, transfer, akademi, dan navigasi utama.
 - Fase 2: pergantian pemain otomatis tetap tersedia, dengan pergantian manual, perubahan taktik live, team talk live, dan kontrol keyboard (Space, S, T, Escape) di Match Center.
 - Fase 2: visual 2D digerakkan keyframe hasil simulasi (bukan engine fisika terpisah); replay tersedia untuk laga yang menyimpan keyframe (terutama laga user).

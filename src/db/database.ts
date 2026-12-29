@@ -133,6 +133,14 @@ export async function saveSettingsToDb(settings: AppSettings): Promise<void> {
  */
 export function migrateCareerState(raw: CareerState): CareerState {
   const s = { ...raw };
+  if (Array.isArray(s.clubs)) {
+    s.clubs = s.clubs.map((club) => ({
+      ...club,
+      boardUltimatumFailures: club.boardUltimatumFailures ?? 0,
+      boardUltimatumActive: club.boardUltimatumActive ?? false,
+      ownerInvestmentLevel: club.ownerInvestmentLevel ?? 55,
+    }));
+  }
   if (!s.schemaVersion || s.schemaVersion < 2) {
     s.optionFiles = s.optionFiles ?? [];
     s.activityLog = s.activityLog ?? [];

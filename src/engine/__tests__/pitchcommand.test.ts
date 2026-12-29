@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateInitialCareer } from '../worldGenerator';
 import { simulateMatch, computeTeamStatsFromEvents } from '../matchEngine';
-import { computeStandings, checkSquadRegistration, getTwoLegTieWinnerClubId, isKnockoutFixture } from '../competitionEngine';
+import { computeStandings, checkSquadRegistration, generateInternationalQualificationFixtures, getTwoLegTieWinnerClubId, isKnockoutFixture } from '../competitionEngine';
 import {
   advanceWeek,
   applyMatchResultToCareer,
@@ -15,6 +15,8 @@ import {
   hostCommunityEvent,
   renewStaffContract,
   processPhase4Weekly,
+  toggleNationalCallup,
+  forceBoardSale,
 } from '../careerEngine';
 import { evaluateClubTransferOffer, evaluateAgentContractOffer, finalizeTransfer, processAiTransferActivity, resolveLoanOption, createScoutingAssignment, processScoutingAssignments } from '../transferEngine';
 import { OptionFileSchema, computeChecksum } from '../schemas';
@@ -255,6 +257,53 @@ test('phase 4 staff renewal and community events update club state and ledger', 
   assert.equal(community.ok, true);
   assert.ok(club.supporterMood > moodBefore);
   assert.ok(career.financeLedger.length >= ledgerBefore + 2);
+});
+
+test('board forced sale moves a player, records ledger and lowers confidence', () => {
+  const career = makeTestCareer();
+  const club = career.clubs.find((candidate) => candidate.id === career.userClubId)!;
+  const player = career.players.find((candidate) =>
+    candidate.clubId === club.id &&
+    !candidate.isYouth &&
+    candidate.squadRole !== 'star'
+  )!;
+  const confidenceBefore = club.boardConfidence;
+  const balanceBefore = club.balance;
+  const result = forceBoardSale(career, player.id);
+  if (!result.ok) {
+    assert.fail(result.message);
+  }
+  assert.notEqual(player.clubId, club.id);
+  assert.ok(club.boardConfidence < confidenceBefore);
+  assert.ok(club.balance !== balanceBefore);
+});
+
+test('board ultimatum, owner review and confidence recovery integrate with weekly loop', () => {
+  const career = makeTestCareer();
+  const club = career.clubs.find((candidate) => candidate.id === career.userClubId)!;
+  const objective = club.boardObjectives.find((candidate) => candidate.category === 'league')!;
+
+  objective.targetValue = 1;
+  objective.status = 'failed';
+  objective.currentValue = objective.targetValue + 5;
+  processPhase4Weekly(career, new SeededRng(71));
+  processPhase4Weekly(career, new SeededRng(72));
+  assert.equal(club.boardUltimatumActive, true);
+  assert.ok((club.boardUltimatumFailures ?? 0) >= 2);
+
+  objective.status = 'on_track';
+  objective.currentValue = objective.targetValue;
+  objective.targetValue = 10;
+  processPhase4Weekly(career, new SeededRng(73));
+  assert.equal(club.boardUltimatumActive, false);
+  assert.ok(club.boardConfidence > 0);
+
+  club.ownerNextReviewDate = career.currentDate;
+  club.boardConfidence = 90;
+  const budgetBefore = club.transferBudget;
+  processPhase4Weekly(career, new SeededRng(74));
+  assert.ok((club.ownerInvestmentLevel ?? 0) >= 55);
+  assert.ok(club.transferBudget >= budgetBefore);
 });
 
 test('phase 4 weekly loop expires staff and applies delegated press decisions', () => {
@@ -942,6 +991,39 @@ test('AI weekly finances share transaction pipeline with loans and sanctions imp
   assert.ok(userClub.transferEmbargoUntil, 'insolvent club gets transfer embargo');
   assert.ok(highlights.some((h) => h.includes('embargo')), 'user is warned about the sanction');
   assert.ok(career.news.some((n) => n.title.includes('Krisis Keuangan')));
+});
+
+test('international qualification fixtures are scheduled and national callups are controlled', () => {
+  const career = makeTestCareer();
+  assert.ok(
+    career.fixtures.some((fixture) =>
+      fixture.competitionType === 'international' &&
+      fixture.roundName?.startsWith('Kualifikasi')
+    ),
+    'initial career should schedule regional qualification fixtures'
+  );
+  const qualifiers = generateInternationalQualificationFixtures(
+    career.nationalTeams,
+    career.season,
+    career.currentDate,
+    career.masterSeed
+  );
+  assert.ok(qualifiers.length > 0, 'qualification fixtures should be generated');
+  assert.ok(qualifiers.every((fixture) => fixture.roundName?.startsWith('Kualifikasi')), 'qualification fixtures should have round labels');
+
+  const team = career.nationalTeams.find((candidate) => candidate.isUserManaged)!;
+  const player = career.players.find((candidate) =>
+    team.name === `Timnas ${candidate.nationality}` &&
+    !team.squadIds.includes(candidate.id)
+  );
+  if (player) {
+    const called = toggleNationalCallup(career, team.id, player.id);
+    assert.equal(called.ok, true);
+    assert.ok(team.squadIds.includes(player.id));
+    const released = toggleNationalCallup(career, team.id, player.id);
+    assert.equal(released.ok, true);
+    assert.ok(!team.squadIds.includes(player.id));
+  }
 });
 
 test('international fixtures simulate matches, update caps and Elo points, and rank teams', () => {

@@ -8,7 +8,7 @@ import {
   saveCareerToDb,
   saveSettingsToDb,
 } from '../db/database';
-import { advanceWeek, applyMatchResultToCareer, applyOptionFilePatch, hostCommunityEvent, renewStaffContract, resolveNewsChoice } from '../engine/careerEngine';
+import { advanceWeek, applyMatchResultToCareer, applyOptionFilePatch, forceBoardSale, hostCommunityEvent, renewStaffContract, resolveNewsChoice, toggleNationalCallup } from '../engine/careerEngine';
 import { facilityUpgradeCost, facilityUpgradeWeeks, reallocateBudget, recordTransaction } from '../engine/financeEngine';
 import { simulateMatch } from '../engine/matchEngine';
 import { isKnockoutFixture } from '../engine/competitionEngine';
@@ -158,6 +158,8 @@ interface GameStore {
   fireStaffMember: (staffId: string) => void;
   renewStaffContract: (staffId: string, wage: number, years: number) => boolean;
   hostCommunityEvent: (type: 'academy' | 'charity' | 'fan_meeting') => boolean;
+  toggleNationalCallup: (teamId: string, playerId: string) => boolean;
+  forceBoardSale: (playerId: string) => boolean;
   applyForJob: (vacancyId: string) => boolean;
   resignOrRetire: (retire: boolean) => void;
 
@@ -1116,6 +1118,36 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!current) return false;
     const next: CareerState = JSON.parse(JSON.stringify(current));
     const result = hostCommunityEvent(next, type);
+    if (!result.ok) {
+      get().showToast(result.message, 'error');
+      return false;
+    }
+    set({ career: next });
+    persistCareer(next);
+    get().showToast(result.message, 'success');
+    return true;
+  },
+
+  toggleNationalCallup: (teamId, playerId) => {
+    const current = get().career;
+    if (!current) return false;
+    const next: CareerState = JSON.parse(JSON.stringify(current));
+    const result = toggleNationalCallup(next, teamId, playerId);
+    if (!result.ok) {
+      get().showToast(result.message, 'error');
+      return false;
+    }
+    set({ career: next });
+    persistCareer(next);
+    get().showToast(result.message, 'success');
+    return true;
+  },
+
+  forceBoardSale: (playerId) => {
+    const current = get().career;
+    if (!current) return false;
+    const next: CareerState = JSON.parse(JSON.stringify(current));
+    const result = forceBoardSale(next, playerId);
     if (!result.ok) {
       get().showToast(result.message, 'error');
       return false;
