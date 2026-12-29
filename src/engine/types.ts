@@ -24,6 +24,13 @@ export type PlayerRole =
 
 export type Duty = 'defend' | 'support' | 'attack';
 
+export interface VisualAsset {
+  canonicalId: string;
+  kind: 'crest' | 'kit' | 'face' | 'flag' | 'competition';
+  mimeType: 'image/png' | 'image/webp' | 'image/avif';
+  dataUrl: string;
+}
+
 export interface PlayerAttributes {
   // Technical
   finishing: number;
@@ -975,6 +982,7 @@ export interface CareerState {
   activityLog: Array<{ date: string; text: string }>;
   backupReminderDue?: boolean;
   pendingSeasonSummary?: SeasonArchive | null;
+  assets?: VisualAsset[];
 }
 
 export interface CareerSummaryMeta {

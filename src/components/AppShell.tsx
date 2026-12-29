@@ -28,6 +28,7 @@ import {
 } from '../navigation/navConfig';
 import { formatDate } from '../utils/format';
 import { ClubCrest } from './ClubCrest';
+import { getClubAssetUrl } from '../utils/assets';
 
 export function AppShell({ children }: { children: ReactNode }) {
   const {
@@ -275,7 +276,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           >
             <div className="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2.5">
-                {userClub && <ClubCrest crest={userClub.crest} size={28} />}
+                {userClub && <ClubCrest crest={userClub.crest} size={28} imageUrl={getClubAssetUrl(career, userClub.canonicalId)} />}
                 <div>
                   <div className="text-sm font-bold leading-tight">{userClub?.name}</div>
                   <div className="text-[11px] text-slate-500">{career.manager.name} · S{career.season} W{career.currentWeek}</div>
@@ -374,7 +375,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               className="flex items-center gap-2.5 min-w-0 cursor-pointer group"
               title="Ringkasan Klub"
             >
-              {userClub && <ClubCrest crest={userClub.crest} size={30} />}
+              {userClub && <ClubCrest crest={userClub.crest} size={30} imageUrl={getClubAssetUrl(career, userClub.canonicalId)} />}
               <div className="min-w-0 text-left">
                 <div className="text-xs sm:text-sm font-semibold truncate group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
                   {userClub?.name}

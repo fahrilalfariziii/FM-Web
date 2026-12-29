@@ -5,6 +5,7 @@ import { checkSquadRegistration } from '../engine/competitionEngine';
 import { formatMoney, overallFromCa, positionToGroup, ratingTone } from '../utils/format';
 import { formatRemainingContract, remainingContractDays } from '../engine/contractEngine';
 import type { Player, PositionGroup } from '../engine/types';
+import { EntityPhoto } from './EntityPhoto';
 
 type SortKey = 'shirtNumber' | 'name' | 'age' | 'ca' | 'fitness' | 'morale' | 'marketValue' | 'wage';
 
@@ -146,10 +147,13 @@ export function SquadView() {
                 className="p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 hover:border-emerald-500/60 rounded-xl text-left transition-colors cursor-pointer space-y-2.5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <EntityPhoto career={career} kind="face" canonicalId={p.canonicalId} name={p.name} size={36} />
+                    <div className="min-w-0">
                     <div className="text-sm font-bold truncate">{p.name}</div>
                     <div className="text-xs text-slate-500">
                       #{p.shirtNumber} · {p.primaryPosition} · {p.age} th · {p.nationality}
+                    </div>
                     </div>
                   </div>
                   <div className="px-2.5 py-1 rounded-lg bg-emerald-500/12 font-mono text-sm font-bold text-emerald-600 dark:text-emerald-400 tabular-nums shrink-0">

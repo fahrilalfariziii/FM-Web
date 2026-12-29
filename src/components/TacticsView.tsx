@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Copy, Download, Sparkles, Upload } from 'lucide-react';
 import { useGameStore } from '../store/useGameStore';
 import {
@@ -13,6 +13,7 @@ import { TacticExportSchema } from '../engine/schemas';
 import { triggerDownloadJson } from '../db/saveManager';
 import { overallFromCa } from '../utils/format';
 import type { Duty, FormationId, Mentality, PlayerRole, TacticalStyle, TacticPreset } from '../engine/types';
+import { EntityPhoto } from './EntityPhoto';
 
 export function TacticsView() {
   const { career, updateTactic, setActiveTactic, addTacticPreset, showToast } = useGameStore();
@@ -20,18 +21,28 @@ export function TacticsView() {
   const [selectedSlotIdx, setSelectedSlotIdx] = useState<number>(0);
   const [dragFromIdx, setDragFromIdx] = useState<number | null>(null);
   const [panelTab, setPanelTab] = useState<'team' | 'player' | 'setpieces' | 'analysis'>('team');
+  const [draftTactic, setDraftTactic] = useState<TacticPreset | null>(null);
+  const pitchRef = useRef<HTMLDivElement>(null);
 
   const squad = useMemo(() => {
     if (!career) return [];
     return career.players.filter((p) => p.clubId === career.userClubId);
   }, [career]);
 
-  const activeTactic = useMemo(() => {
+  const savedTactic = useMemo(() => {
     if (!career) return null;
     return career.tactics.find((t) => t.id === career.activeTacticId) ?? career.tactics[0] ?? null;
   }, [career]);
 
-  if (!career || !activeTactic) return null;
+  useEffect(() => {
+    if (!savedTactic) return;
+    setDraftTactic(JSON.parse(JSON.stringify(savedTactic)) as TacticPreset);
+  }, [savedTactic?.id]);
+
+  if (!career || !savedTactic) return null;
+
+  const activeTactic = draftTactic ?? savedTactic;
+  const tacticDirty = JSON.stringify(activeTactic) !== JSON.stringify(savedTactic);
 
   const playerMap = new Map(squad.map((p) => [p.id, p]));
   const selectedSlot = activeTactic.slots[selectedSlotIdx] ?? activeTactic.slots[0];
@@ -47,7 +58,7 @@ export function TacticsView() {
     const tmp = a.playerId;
     a.playerId = b.playerId;
     b.playerId = tmp;
-    updateTactic({ ...activeTactic, slots: nextSlots });
+    setDraftTactic({ ...activeTactic, slots: nextSlots });
     showToast('Posisi pemain ditukar.', 'info');
   };
 
@@ -58,21 +69,33 @@ export function TacticsView() {
       swapPlayersBetweenSlots(selectedSlotIdx, existingIdx);
     } else if (nextSlots[selectedSlotIdx]) {
       nextSlots[selectedSlotIdx].playerId = playerId;
-      updateTactic({ ...activeTactic, slots: nextSlots });
+      setDraftTactic({ ...activeTactic, slots: nextSlots });
     }
   };
 
   const handleFormationChange = (formation: Exclude<FormationId, 'custom'>) => {
     const slots = buildSlotsFromFormation(formation, squad);
-    updateTactic({ ...activeTactic, formation, slots });
+    setDraftTactic({ ...activeTactic, formation, slots });
     showToast(`Formasi diubah ke ${formation}.`, 'success');
   };
 
   const handleAutoPick = () => {
     const baseForm: Exclude<FormationId, 'custom'> = activeTactic.formation === 'custom' ? '4-3-3' : activeTactic.formation;
     const slots = buildSlotsFromFormation(baseForm, squad);
-    updateTactic({ ...activeTactic, slots });
+    setDraftTactic({ ...activeTactic, slots });
     showToast('Starting XI terbaik dipilih otomatis.', 'success');
+  };
+
+  const handleApplyDraft = () => {
+    if (!draftTactic) return;
+    updateTactic(draftTactic);
+    setDraftTactic(JSON.parse(JSON.stringify(draftTactic)) as TacticPreset);
+    showToast('Perubahan taktik diterapkan.', 'success');
+  };
+
+  const handleCancelDraft = () => {
+    setDraftTactic(JSON.parse(JSON.stringify(savedTactic)) as TacticPreset);
+    showToast('Perubahan taktik dibatalkan.', 'info');
   };
 
   const handleDuplicate = () => {
@@ -159,6 +182,16 @@ export function TacticsView() {
             <Sparkles className="w-3.5 h-3.5" />
             Auto-Pick XI
           </button>
+          {tacticDirty && (
+            <>
+              <button type="button" onClick={handleApplyDraft} className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 text-white cursor-pointer">
+                Terapkan
+              </button>
+              <button type="button" onClick={handleCancelDraft} className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 cursor-pointer">
+                Batalkan
+              </button>
+            </>
+          )}
           <button type="button" onClick={handleDuplicate} aria-label="Duplikasi taktik" className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
             <Copy className="w-4 h-4" />
           </button>
@@ -209,6 +242,7 @@ export function TacticsView() {
 
           {/* Pitch Container (horizontal desktop attack left -> right) */}
           <div
+            ref={pitchRef}
             className="relative w-full aspect-[16/10] rounded-xl overflow-hidden border border-emerald-900/60 select-none"
             style={{
               background: 'repeating-linear-gradient(90deg, #166534 0%, #166534 10%, #15803d 10%, #15803d 20%)',
@@ -240,6 +274,30 @@ export function TacticsView() {
                   type="button"
                   draggable
                   onDragStart={() => setDragFromIdx(slot.slotIndex)}
+                  onPointerDown={(event) => {
+                    setDragFromIdx(slot.slotIndex);
+                    event.currentTarget.setPointerCapture(event.pointerId);
+                  }}
+                  onPointerMove={(event) => {
+                    if (dragFromIdx !== slot.slotIndex || !pitchRef.current) return;
+                    const rect = pitchRef.current.getBoundingClientRect();
+                    const x = Math.max(7, Math.min(93, ((event.clientX - rect.left) / rect.width) * 100));
+                    const y = Math.max(7, Math.min(93, ((event.clientY - rect.top) / rect.height) * 100));
+                    setDraftTactic({
+                      ...activeTactic,
+                      slots: activeTactic.slots.map((candidate) =>
+                        candidate.slotIndex === slot.slotIndex
+                          ? phaseView === 'inPoss'
+                            ? { ...candidate, inPossX: x, inPossY: y }
+                            : phaseView === 'outPoss'
+                              ? { ...candidate, outPossX: x, outPossY: y }
+                              : { ...candidate, baseX: x, baseY: y }
+                          : candidate
+                      ),
+                    });
+                  }}
+                  onPointerUp={() => setDragFromIdx(null)}
+                  onPointerCancel={() => setDragFromIdx(null)}
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={() => {
                     if (dragFromIdx !== null) swapPlayersBetweenSlots(dragFromIdx, slot.slotIndex);
@@ -265,7 +323,16 @@ export function TacticsView() {
                         : 'bg-slate-950/90 text-white border-emerald-400'
                     } ${isSelected ? 'ring-2 ring-white ring-offset-1 sm:ring-offset-2 ring-offset-emerald-800' : ''}`}
                   >
-                    {p ? p.shirtNumber : '?'}
+                    {p ? (
+                      <EntityPhoto
+                        career={career}
+                        kind="face"
+                        canonicalId={p.canonicalId}
+                        name={p.name}
+                        size={30}
+                        className="border border-white/80"
+                      />
+                    ) : '?'}
                   </div>
                   <div className="mt-0.5 sm:mt-1 px-1 sm:px-1.5 py-0.5 rounded bg-slate-950/85 text-white text-[8px] sm:text-[10px] leading-none sm:leading-tight whitespace-nowrap max-w-[54px] sm:max-w-[92px] truncate">
                     {p ? p.name.split(' ').slice(-1)[0] : slot.positionLabel}
@@ -296,9 +363,12 @@ export function TacticsView() {
                     onClick={() => swapPlayersBetweenSlots(selectedSlotIdx, slot.slotIndex)}
                     className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-emerald-500 flex items-center justify-between text-xs text-left cursor-pointer"
                   >
-                    <span className="truncate font-medium">
+                    <span className="flex items-center gap-2 truncate font-medium">
+                      <EntityPhoto career={career} kind="face" canonicalId={p.canonicalId} name={p.name} size={26} />
+                      <span className="truncate">
                       <span className="font-mono text-slate-400 mr-1.5">{p.primaryPosition}</span>
                       {p.name}
+                      </span>
                     </span>
                     <span className="font-mono tabular-nums text-emerald-600 dark:text-emerald-400 shrink-0 ml-2">
                       {overallFromCa(p.currentAbility)} · {p.fitness}%
@@ -357,7 +427,7 @@ export function TacticsView() {
                       value={activeTactic.instructions.style}
                       onChange={(e) => {
                         const style = e.target.value as TacticalStyle;
-                        updateTactic({ ...activeTactic, instructions: createStyleInstructions(style) });
+                        setDraftTactic({ ...activeTactic, instructions: createStyleInstructions(style) });
                       }}
                       className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]"
                     >
@@ -374,7 +444,7 @@ export function TacticsView() {
                     <select
                       value={activeTactic.instructions.mentality}
                       onChange={(e) =>
-                        updateTactic({
+                        setDraftTactic({
                           ...activeTactic,
                           instructions: { ...activeTactic.instructions, mentality: e.target.value as Mentality },
                         })
@@ -410,7 +480,7 @@ export function TacticsView() {
                       max={5}
                       value={activeTactic.instructions[key]}
                       onChange={(e) =>
-                        updateTactic({
+                        setDraftTactic({
                           ...activeTactic,
                           instructions: { ...activeTactic.instructions, [key]: Number(e.target.value) },
                         })
@@ -436,7 +506,7 @@ export function TacticsView() {
                         type="checkbox"
                         checked={activeTactic.instructions[key]}
                         onChange={(e) =>
-                          updateTactic({
+                          setDraftTactic({
                             ...activeTactic,
                             instructions: { ...activeTactic.instructions, [key]: e.target.checked },
                           })
@@ -471,7 +541,7 @@ export function TacticsView() {
                         const nextSlots = activeTactic.slots.map((s) =>
                           s.slotIndex === selectedSlot.slotIndex ? { ...s, role: e.target.value as PlayerRole } : s
                         );
-                        updateTactic({ ...activeTactic, slots: nextSlots });
+                        setDraftTactic({ ...activeTactic, slots: nextSlots });
                       }}
                       className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]"
                     >
@@ -488,7 +558,7 @@ export function TacticsView() {
                         const nextSlots = activeTactic.slots.map((s) =>
                           s.slotIndex === selectedSlot.slotIndex ? { ...s, duty: e.target.value as Duty } : s
                         );
-                        updateTactic({ ...activeTactic, slots: nextSlots });
+                        setDraftTactic({ ...activeTactic, slots: nextSlots });
                       }}
                       className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]"
                     >
@@ -510,7 +580,7 @@ export function TacticsView() {
                             ? { ...s, instructions: { ...s.instructions, passingRisk: e.target.value as 'safe' | 'standard' | 'risky' } }
                             : s
                         );
-                        updateTactic({ ...activeTactic, slots: nextSlots });
+                        setDraftTactic({ ...activeTactic, slots: nextSlots });
                       }}
                       className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]"
                     >
@@ -529,7 +599,7 @@ export function TacticsView() {
                             ? { ...s, instructions: { ...s.instructions, pressing: e.target.value as 'less' | 'standard' | 'more' } }
                             : s
                         );
-                        updateTactic({ ...activeTactic, slots: nextSlots });
+                        setDraftTactic({ ...activeTactic, slots: nextSlots });
                       }}
                       className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]"
                     >
@@ -548,7 +618,7 @@ export function TacticsView() {
                             ? { ...s, instructions: { ...s.instructions, roam: e.target.checked } }
                             : s
                         );
-                        updateTactic({ ...activeTactic, slots: nextSlots });
+                        setDraftTactic({ ...activeTactic, slots: nextSlots });
                       }}
                       className="accent-emerald-600"
                     />
@@ -571,7 +641,7 @@ export function TacticsView() {
                     <select
                       value={activeTactic.setPieces[key] ?? ''}
                       onChange={(e) =>
-                        updateTactic({
+                        setDraftTactic({
                           ...activeTactic,
                           setPieces: { ...activeTactic.setPieces, [key]: e.target.value || null },
                         })

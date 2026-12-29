@@ -14,6 +14,8 @@ import { formatDate, formatMoney } from '../utils/format';
 import { ClubCrest } from './ClubCrest';
 import { ConfirmDialog } from './ConfirmDialog';
 import { WageManagementView } from './WageManagementView';
+import { getClubAssetUrl } from '../utils/assets';
+import { EntityPhoto } from './EntityPhoto';
 
 export function ClubFinanceView() {
   const {
@@ -78,7 +80,7 @@ export function ClubFinanceView() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <ClubCrest crest={club.crest} size={40} />
+          <ClubCrest crest={club.crest} size={40} imageUrl={getClubAssetUrl(career, club.canonicalId)} />
           <div>
             <h1 className="text-xl font-bold tracking-tight">{club.name}</h1>
             <div className="text-xs text-slate-500">
@@ -415,10 +417,13 @@ export function ClubFinanceView() {
               <div className="divide-y divide-slate-100 dark:divide-slate-800/70">
                 {clubStaff.map((s) => (
                   <div key={s.id} className="p-3.5 flex items-center justify-between text-xs">
-                    <div>
-                      <div className="font-semibold">{s.name}</div>
-                      <div className="text-slate-500 capitalize">{s.role.replace(/_/g, ' ')} · Rating {s.rating}/20 · {formatMoney(s.wage, settings.currency)}/mgg</div>
-                      <div className="text-slate-500 mt-0.5">Kontrak s/d {formatDate(s.contractEnd, settings.language)}</div>
+                    <div className="flex items-center gap-2.5">
+                      <EntityPhoto career={career} kind="face" canonicalId={s.canonicalId} name={s.name} size={36} />
+                      <div>
+                        <div className="font-semibold">{s.name}</div>
+                        <div className="text-slate-500 capitalize">{s.role.replace(/_/g, ' ')} · Rating {s.rating}/20 · {formatMoney(s.wage, settings.currency)}/mgg</div>
+                        <div className="text-slate-500 mt-0.5">Kontrak s/d {formatDate(s.contractEnd, settings.language)}</div>
+                      </div>
                     </div>
                     <div className="flex items-center gap-2">
                       <button
@@ -454,9 +459,12 @@ export function ClubFinanceView() {
               <div className="divide-y divide-slate-100 dark:divide-slate-800/70">
                 {freeStaff.map((s) => (
                   <div key={s.id} className="p-3.5 flex items-center justify-between text-xs">
-                    <div>
-                      <div className="font-semibold">{s.name}</div>
-                      <div className="text-slate-500 capitalize">{s.role.replace(/_/g, ' ')} · Rating {s.rating}/20 · {formatMoney(s.wage, settings.currency)}/mgg</div>
+                    <div className="flex items-center gap-2.5">
+                      <EntityPhoto career={career} kind="face" canonicalId={s.canonicalId} name={s.name} size={36} />
+                      <div>
+                        <div className="font-semibold">{s.name}</div>
+                        <div className="text-slate-500 capitalize">{s.role.replace(/_/g, ' ')} · Rating {s.rating}/20 · {formatMoney(s.wage, settings.currency)}/mgg</div>
+                      </div>
                     </div>
                     <button type="button" onClick={() => hireStaffMember(s.id)} className="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded font-semibold cursor-pointer">
                       Rekrut

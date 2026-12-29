@@ -1592,6 +1592,7 @@ export function endOfSeasonRollover(state: CareerState, rng: SeededRng): void {
 
 export function applyOptionFilePatch(state: CareerState, patch: OptionFilePatch): { applied: number; conflicts: string[] } {
   const payload = patch.payload as {
+    assets?: Array<{ canonicalId: string; kind: 'crest' | 'kit' | 'face' | 'flag' | 'competition'; mimeType: 'image/png' | 'image/webp' | 'image/avif'; dataUrl: string }>;
     clubs?: Array<{ canonicalId: string; name?: string; shortName?: string; city?: string; stadiumName?: string; stadiumCapacity?: number; reputation?: number; balance?: number; transferBudget?: number; primaryColor?: string; secondaryColor?: string }>;
     players?: Array<{ canonicalId: string; name?: string; nationality?: string; currentAbility?: number; potentialAbility?: number; marketValue?: number; clubCanonicalId?: string }>;
     leagues?: Array<{
@@ -1686,6 +1687,18 @@ export function applyOptionFilePatch(state: CareerState, patch: OptionFilePatch)
       if (lp.awayGoalsRule !== undefined) target.rules.awayGoalsRule = lp.awayGoalsRule;
       if (lp.varEnabled !== undefined) target.rules.varEnabled = lp.varEnabled;
       if (lp.subsAllowed !== undefined) target.rules.subsAllowed = lp.subsAllowed;
+      applied++;
+    }
+  }
+
+  if (payload.assets) {
+    state.assets = state.assets ?? [];
+    for (const asset of payload.assets) {
+      const index = state.assets.findIndex(
+        (existing) => existing.canonicalId === asset.canonicalId && existing.kind === asset.kind
+      );
+      if (index >= 0) state.assets[index] = asset;
+      else state.assets.push(asset);
       applied++;
     }
   }

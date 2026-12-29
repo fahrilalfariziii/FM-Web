@@ -4,9 +4,21 @@ interface ClubCrestProps {
   crest: CrestConfig;
   size?: number;
   className?: string;
+  imageUrl?: string;
 }
 
-export function ClubCrest({ crest, size = 36, className = '' }: ClubCrestProps) {
+export function ClubCrest({ crest, size = 36, className = '', imageUrl }: ClubCrestProps) {
+  if (imageUrl) {
+    return (
+      <img
+        src={imageUrl}
+        alt={`Logo ${crest.initials}`}
+        width={size}
+        height={size}
+        className={`shrink-0 rounded-sm object-contain ${className}`}
+      />
+    );
+  }
   const uid = `${crest.initials}-${crest.primaryColor.slice(1)}-${crest.shape}`.replace(/[^a-z0-9-]/gi, '');
   const clipId = `crest-clip-${uid}-${size}`;
 

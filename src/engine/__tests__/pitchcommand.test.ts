@@ -345,6 +345,12 @@ test('Option File Zod validation rejects malformed input and accepts valid canon
     name: 'Test Patch',
     version: '1.0',
     clubs: [{ canonicalId: userClub.canonicalId, name: 'Garuda Super FC' }],
+    assets: [{
+      canonicalId: userClub.canonicalId,
+      kind: 'crest',
+      mimeType: 'image/png',
+      dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB',
+    }],
   });
   assert.equal(good.success, true);
 
@@ -364,8 +370,9 @@ test('Option File Zod validation rejects malformed input and accepts valid canon
       payload: good.data,
       conflicts: [],
     });
-    assert.equal(res.applied, 1);
+    assert.equal(res.applied, 2);
     assert.equal(userClub.name, 'Garuda Super FC');
+    assert.equal(career.assets?.some((asset) => asset.canonicalId === userClub.canonicalId && asset.kind === 'crest'), true);
   }
 
   assert.equal(computeChecksum('abc').length, 8);

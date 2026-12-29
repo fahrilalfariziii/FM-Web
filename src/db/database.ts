@@ -133,6 +133,7 @@ export async function saveSettingsToDb(settings: AppSettings): Promise<void> {
  */
 export function migrateCareerState(raw: CareerState): CareerState {
   const s = { ...raw };
+  s.assets = s.assets ?? [];
   if (Array.isArray(s.clubs)) {
     s.clubs = s.clubs.map((club) => ({
       ...club,

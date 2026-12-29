@@ -7,6 +7,7 @@ import { getClubContractAlerts } from '../engine/contractEngine';
 import { exportCareerToGzipBytes, triggerDownloadBytes } from '../db/saveManager';
 import { formatDate, formatMoney, overallFromCa } from '../utils/format';
 import { ClubCrest } from './ClubCrest';
+import { getClubAssetUrl } from '../utils/assets';
 
 const WIDGET_META = [
   { id: 'next_match', label: 'Pertandingan Berikutnya' },
@@ -111,7 +112,7 @@ export function DashboardView() {
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
-            <ClubCrest crest={data.club.crest} size={48} />
+            <ClubCrest crest={data.club.crest} size={48} imageUrl={getClubAssetUrl(career, data.club.canonicalId)} />
             <div>
               <h1 className="text-2xl font-bold tracking-tight">Ringkasan Klub — {data.club.name}</h1>
               <p className="text-xs text-slate-500">
@@ -290,7 +291,7 @@ export function DashboardView() {
       {/* 1. Header Karier */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">
-          <ClubCrest crest={data.club.crest} size={46} />
+          <ClubCrest crest={data.club.crest} size={46} imageUrl={getClubAssetUrl(career, data.club.canonicalId)} />
           <div>
             <h1 className="text-2xl font-bold tracking-tight">Command Center</h1>
             <div className="text-xs text-slate-500 dark:text-slate-400">
@@ -398,9 +399,9 @@ export function DashboardView() {
             <div className="flex items-center justify-between gap-2 sm:gap-4 py-4 px-3 sm:px-4 rounded-lg bg-slate-50 dark:bg-slate-900/50 border border-slate-200/70 dark:border-slate-800">
               <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3 min-w-0 flex-1 text-center sm:text-left">
                 {data.nextMatch.homeClubId === data.club.id ? (
-                  <ClubCrest crest={data.club.crest} size={42} />
+                  <ClubCrest crest={data.club.crest} size={42} imageUrl={getClubAssetUrl(career, data.club.canonicalId)} />
                 ) : oppClub ? (
-                  <ClubCrest crest={oppClub.crest} size={42} />
+                  <ClubCrest crest={oppClub.crest} size={42} imageUrl={getClubAssetUrl(career, oppClub.canonicalId)} />
                 ) : null}
                 <div className="min-w-0 w-full">
                   <div className="text-xs sm:text-base font-bold leading-snug line-clamp-2 sm:truncate">{data.nextMatch.homeName}</div>
@@ -416,9 +417,9 @@ export function DashboardView() {
                   <div className="text-[11px] sm:text-xs text-slate-500">Tandang</div>
                 </div>
                 {data.nextMatch.awayClubId === data.club.id ? (
-                  <ClubCrest crest={data.club.crest} size={42} />
+                  <ClubCrest crest={data.club.crest} size={42} imageUrl={getClubAssetUrl(career, data.club.canonicalId)} />
                 ) : oppClub ? (
-                  <ClubCrest crest={oppClub.crest} size={42} />
+                  <ClubCrest crest={oppClub.crest} size={42} imageUrl={getClubAssetUrl(career, oppClub.canonicalId)} />
                 ) : null}
               </div>
             </div>

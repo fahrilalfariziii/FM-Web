@@ -11,6 +11,7 @@ import {
   roleLabelId,
 } from '../engine/contractEngine';
 import type { Player } from '../engine/types';
+import { EntityPhoto } from './EntityPhoto';
 
 type TabId = 'overview' | 'attributes' | 'stats' | 'contract' | 'history' | 'development';
 
@@ -101,7 +102,9 @@ export function PlayerProfileModal() {
       <div className="w-full max-w-4xl max-h-[88vh] bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-700 rounded-xl flex flex-col overflow-hidden shadow-2xl">
         {/* Header */}
         <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-4">
-          <div className="space-y-1">
+          <div className="flex items-start gap-3 min-w-0">
+            <EntityPhoto career={career} kind="face" canonicalId={player.canonicalId} name={player.name} size={56} />
+            <div className="space-y-1 min-w-0">
             <div className="flex items-center gap-2.5 flex-wrap">
               <span className="font-mono text-sm font-semibold text-emerald-600 dark:text-emerald-400">#{player.shirtNumber || '-'}</span>
               <h2 className="text-xl font-bold tracking-tight">{player.name}</h2>
@@ -111,6 +114,7 @@ export function PlayerProfileModal() {
             </div>
             <div className="text-xs text-slate-500 dark:text-slate-400">
               {club?.name ?? 'Bebas Transfer'} · {player.nationality} · {player.age} th · {player.heightCm} cm · Kaki {player.preferredFoot} · Pengetahuan Scout {player.scoutKnowledge}%
+            </div>
             </div>
           </div>
 

@@ -886,6 +886,7 @@ export function generateInitialCareer(opts: CreateWorldOptions): CareerState {
     awards: [],
     seasonArchives: [],
     jobVacancies,
+    assets: [],
     optionFiles: [],
     activityLog: [{ date: startDate, text: `Karier dimulai bersama ${userClub.name}` }],
   };

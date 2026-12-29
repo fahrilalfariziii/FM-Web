@@ -4,6 +4,8 @@ import { computeInternationalStandings, computeStandings } from '../engine/compe
 import { formatDate } from '../utils/format';
 import type { MatchFixture } from '../engine/types';
 import { ClubCrest } from './ClubCrest';
+import { getClubAssetUrl, getCompetitionAssetUrl, getLeagueAssetUrl } from '../utils/assets';
+import { EntityPhoto } from './EntityPhoto';
 
 export function CompetitionsView() {
   const { career, settings, activeRoute, navigateTo, setActiveFixtureId, setActiveView, setSelectedPlayerId, toggleNationalCallup } = useGameStore();
@@ -174,7 +176,10 @@ export function CompetitionsView() {
             cupGroups.map((group) => (
               <div key={group.key} className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
                 <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 text-sm font-semibold flex items-center justify-between gap-2">
-                  <span>{group.name}</span>
+                  <span className="flex items-center gap-2">
+                    <EntityPhoto career={career} kind="competition" canonicalId={group.fixtures[0]?.competitionId ?? group.key} name={group.name} size={28} />
+                    {group.name}
+                  </span>
                   <span className="text-[11px] text-slate-500 font-normal">
                     {({ domestic_cup: 'Piala Domestik', super_cup: 'Piala Super', continental: 'Kontinental', promotion_playoff: 'Playoff Promosi' } as Record<string, string>)[group.type] ?? group.type}
                   </span>
@@ -218,7 +223,7 @@ export function CompetitionsView() {
             .sort((a, b) => b.reputation - a.reputation)
             .map((c) => (
               <div key={c.id} className="p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl flex items-center gap-3.5">
-                <ClubCrest crest={c.crest} size={40} />
+                <ClubCrest crest={c.crest} size={40} imageUrl={getClubAssetUrl(career, c.canonicalId)} />
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-bold truncate">{c.name}</div>
                   <div className="text-xs text-slate-500 truncate">{c.city}, {c.country}</div>
@@ -232,7 +237,10 @@ export function CompetitionsView() {
       {tab === 'table' && (
         <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
           <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 flex flex-wrap justify-between gap-2">
-            <span>{league.name} · Musim {career.season} · Koefisien {league.coefficient}</span>
+            <span className="flex items-center gap-2">
+              <EntityPhoto career={career} kind="flag" canonicalId={league.canonicalId} name={league.name} size={28} />
+              {league.name} · Musim {career.season} · Koefisien {league.coefficient}
+            </span>
             <span>Penentu posisi: {league.rules.tieBreakers.map((tb) => ({ goalDiff: 'Selisih Gol', goalsFor: 'Gol Cetak', headToHead: 'Head-to-Head', wins: 'Menang' } as Record<string, string>)[tb] ?? tb).join(' → ')}</span>
           </div>
           <div className="overflow-x-auto">
