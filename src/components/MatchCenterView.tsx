@@ -364,7 +364,9 @@ export function MatchCenterView() {
                 ? `${displayMinute}' · REPLAY${speed === 0 ? ' · JEDA' : ` · ${speed}x`}`
                 : fixture.played
                 ? 'FULL TIME'
-                : 'PRAPERTANDINGAN'}
+                : fixture.twoLegged
+                  ? `Leg ${fixture.leg ?? 1} · PRAPERTANDINGAN`
+                  : 'PRAPERTANDINGAN'}
             </div>
           </div>
 

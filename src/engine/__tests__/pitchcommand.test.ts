@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateInitialCareer } from '../worldGenerator';
 import { simulateMatch, computeTeamStatsFromEvents } from '../matchEngine';
-import { computeStandings, checkSquadRegistration, isKnockoutFixture } from '../competitionEngine';
+import { computeStandings, checkSquadRegistration, getTwoLegTieWinnerClubId, isKnockoutFixture } from '../competitionEngine';
 import {
   advanceWeek,
   applyMatchResultToCareer,
@@ -34,7 +34,7 @@ import { migrateCareerState } from '../../db/database';
 import { exportCareerToGzipBytes, importCareerFromGzipBytes } from '../../db/saveManager';
 import { regenerateWorldPlayers, runYouthIntake } from '../trainingEngine';
 import { SeededRng } from '../prng';
-import type { TacticPreset, TransferOffer } from '../types';
+import type { MatchFixture, TacticPreset, TransferOffer } from '../types';
 
 function makeTestCareer() {
   return generateInitialCareer({
@@ -747,7 +747,7 @@ test('migrateCareerState v3 safely backfills assistBonus and negotiationStatus o
 
 function playAllFixturesOfType(career: ReturnType<typeof makeTestCareer>, type: 'domestic_cup' | 'continental') {
   let guard = 0;
-  while (guard++ < 12) {
+  while (guard++ < 24) {
     const pending = career.fixtures.filter((f) => f.competitionType === type && !f.played);
     if (pending.length === 0) break;
     for (const fx of pending) {
@@ -765,6 +765,67 @@ function playAllFixturesOfType(career: ReturnType<typeof makeTestCareer>, type: 
     }
   }
 }
+
+test('two-leg knockout ties resolve aggregate, away goals, and penalties', () => {
+  const awayGoalsLeg1: MatchFixture = {
+    id: 'tie-away-leg1',
+    season: 2026,
+    competitionType: 'continental',
+    competitionId: 'continental-test',
+    competitionName: 'Continental Test',
+    matchday: 1,
+    roundName: 'Semi Final',
+    date: '2026-10-01',
+    homeClubId: 'club-a',
+    awayClubId: 'club-b',
+    homeName: 'Club A',
+    awayName: 'Club B',
+    seed: 1,
+    played: true,
+    homeScore: 1,
+    awayScore: 1,
+    tieId: 'tie-away',
+    leg: 1,
+    twoLegged: true,
+    awayGoalsRule: true,
+  };
+  const awayGoalsLeg2: MatchFixture = {
+    ...awayGoalsLeg1,
+    id: 'tie-away-leg2',
+    leg: 2,
+    date: '2026-10-08',
+    homeClubId: 'club-b',
+    awayClubId: 'club-a',
+    homeName: 'Club B',
+    awayName: 'Club A',
+    homeScore: 2,
+    awayScore: 2,
+  };
+  assert.equal(getTwoLegTieWinnerClubId([awayGoalsLeg1, awayGoalsLeg2]), 'club-a');
+
+  const penaltiesLeg1: MatchFixture = {
+    ...awayGoalsLeg1,
+    id: 'tie-pens-leg1',
+    tieId: 'tie-pens',
+    homeScore: 1,
+    awayScore: 1,
+    awayGoalsRule: false,
+  };
+  const penaltiesLeg2: MatchFixture = {
+    ...penaltiesLeg1,
+    id: 'tie-pens-leg2',
+    leg: 2,
+    homeClubId: 'club-b',
+    awayClubId: 'club-a',
+    homeName: 'Club B',
+    awayName: 'Club A',
+    homeScore: 0,
+    awayScore: 0,
+    homePenalties: 2,
+    awayPenalties: 4,
+  };
+  assert.equal(getTwoLegTieWinnerClubId([penaltiesLeg1, penaltiesLeg2]), 'club-a');
+});
 
 test('domestic cup and continental brackets progress to a champion with prize ledger', () => {
   const career = makeTestCareer();

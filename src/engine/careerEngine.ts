@@ -11,6 +11,7 @@ import {
   generateLeagueFixtures,
   generatePromotionPlayoffFixtures,
   generateSuperCupFixture,
+  getTwoLegTieWinnerClubId,
   isKnockoutFixture,
   knockoutRoundName,
 } from './competitionEngine';
@@ -93,6 +94,26 @@ export function applyMatchResultToCareer(
       );
   fixture.keyframes = result.keyframes;
   fixture.report = result.report;
+
+  if (fixture.tieId) {
+    const tieLegs = state.fixtures.filter((f) => f.tieId === fixture.tieId);
+    if (tieLegs.length === 2 && tieLegs.every((leg) => leg.played)) {
+      const leg1 = tieLegs.find((leg) => leg.leg === 1);
+      const leg2 = tieLegs.find((leg) => leg.leg === 2);
+      if (leg1 && leg2 && leg1.homeScore !== undefined && leg1.awayScore !== undefined && leg2.homeScore !== undefined && leg2.awayScore !== undefined) {
+        const aggregateHomeGoals = leg1.homeScore + leg2.awayScore;
+        const aggregateAwayGoals = leg1.awayScore + leg2.homeScore;
+        const winnerClubId = getTwoLegTieWinnerClubId(tieLegs);
+        for (const leg of tieLegs) {
+          leg.aggregateHomeGoals = aggregateHomeGoals;
+          leg.aggregateAwayGoals = aggregateAwayGoals;
+          leg.aggregateHomeAwayGoals = leg2.awayScore;
+          leg.aggregateAwayAwayGoals = leg1.awayScore;
+          leg.winnerClubId = winnerClubId ?? undefined;
+        }
+      }
+    }
+  }
 
   const homeClub = state.clubs.find((c) => c.id === fixture.homeClubId);
   const awayClub = state.clubs.find((c) => c.id === fixture.awayClubId);
@@ -291,6 +312,11 @@ export function applyMatchResultToCareer(
 }
 
 export function getFixtureWinnerClubId(fx: MatchFixture): string {
+  if (fx.winnerClubId) return fx.winnerClubId;
+  if (fx.aggregateHomeGoals !== undefined && fx.aggregateAwayGoals !== undefined) {
+    if (fx.aggregateHomeGoals > fx.aggregateAwayGoals) return fx.homeClubId;
+    if (fx.aggregateAwayGoals > fx.aggregateHomeGoals) return fx.awayClubId;
+  }
   if ((fx.homeScore ?? 0) > (fx.awayScore ?? 0)) return fx.homeClubId;
   if ((fx.awayScore ?? 0) > (fx.homeScore ?? 0)) return fx.awayClubId;
   return (fx.homePenalties ?? 0) >= (fx.awayPenalties ?? 0) ? fx.homeClubId : fx.awayClubId;
@@ -475,6 +501,9 @@ function advanceContinentalGroupStage(state: CareerState, fx: MatchFixture): voi
       masterSeed: state.masterSeed,
       roundSlug: 'qf',
       varEnabled: true,
+      twoLegged: true,
+      awayGoalsRule: true,
+      legSpacingDays: 14,
     })
   );
 }
@@ -488,17 +517,35 @@ function advanceKnockoutCompetition(state: CareerState, fx: MatchFixture): void 
   const roundFixtures = state.fixtures.filter(
     (f) => f.competitionType === fx.competitionType && f.competitionId === fx.competitionId && f.season === fx.season && f.roundName === fx.roundName
   );
-  if (roundFixtures.length === 0 || !roundFixtures.every((f) => f.played)) return;
+  if (roundFixtures.length === 0) return;
+
+  const tieGroups = new Map<string, MatchFixture[]>();
+  for (const roundFixture of roundFixtures) {
+    const key = roundFixture.tieId ?? roundFixture.id;
+    const group = tieGroups.get(key) ?? [];
+    group.push(roundFixture);
+    tieGroups.set(key, group);
+  }
+  if ([...tieGroups.values()].some((tie) => tie.some((leg) => !leg.played))) return;
 
   if (fx.roundName === 'Final') {
-    const winnerId = getFixtureWinnerClubId(fx);
+    const finalTie = tieGroups.values().next().value as MatchFixture[] | undefined;
+    const winnerId = finalTie?.[0]?.twoLegged
+      ? getTwoLegTieWinnerClubId(finalTie)
+      : getFixtureWinnerClubId(fx);
+    if (!winnerId) return;
     awardCompetitionWinner(state, fx, winnerId);
     return;
   }
 
-  const winners = roundFixtures
-    .sort((a, b) => a.id.localeCompare(b.id) || a.date.localeCompare(b.date))
-    .map((f) => getFixtureWinnerClubId(f));
+  const winners = Array.from(tieGroups.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([, tie]) =>
+      tie[0]?.twoLegged
+        ? getTwoLegTieWinnerClubId(tie)
+        : getFixtureWinnerClubId(tie.sort((a, b) => a.id.localeCompare(b.id))[0])
+    )
+    .filter((winnerId): winnerId is string => Boolean(winnerId));
   if (winners.length < 2) return;
   const nextRound = knockoutRoundName(winners.length);
   const alreadyCreated = state.fixtures.some(
@@ -522,6 +569,9 @@ function advanceKnockoutCompetition(state: CareerState, fx: MatchFixture): void 
       masterSeed: state.masterSeed,
       roundSlug,
       varEnabled: fx.varEnabled ?? true,
+      twoLegged: fx.competitionType === 'continental' || fx.competitionType === 'promotion_playoff',
+      awayGoalsRule: fx.awayGoalsRule ?? fx.competitionType === 'continental',
+      legSpacingDays: fx.competitionType === 'continental' ? 14 : 7,
     })
   );
 }

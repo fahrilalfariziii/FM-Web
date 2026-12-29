@@ -664,6 +664,15 @@ export interface MatchFixture {
   extraTime?: boolean;
   homePenalties?: number;
   awayPenalties?: number;
+  tieId?: string;
+  leg?: 1 | 2;
+  twoLegged?: boolean;
+  awayGoalsRule?: boolean;
+  aggregateHomeGoals?: number;
+  aggregateAwayGoals?: number;
+  aggregateHomeAwayGoals?: number;
+  aggregateAwayAwayGoals?: number;
+  winnerClubId?: string;
   isDerby?: boolean;
   varEnabled?: boolean;
   events?: MatchEvent[];

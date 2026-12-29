@@ -104,6 +104,34 @@ export function isKnockoutFixture(fx: MatchFixture): boolean {
   return false;
 }
 
+export function getTwoLegTieWinnerClubId(legs: MatchFixture[]): string | null {
+  if (legs.length !== 2 || legs.some((leg) => !leg.played || leg.homeScore === undefined || leg.awayScore === undefined)) {
+    return null;
+  }
+  const leg1 = legs.find((leg) => leg.leg === 1);
+  const leg2 = legs.find((leg) => leg.leg === 2);
+  if (!leg1 || !leg2) return null;
+
+  const clubA = leg1.homeClubId;
+  const clubB = leg1.awayClubId;
+  const aggregateA = leg1.homeScore! + leg2.awayScore!;
+  const aggregateB = leg1.awayScore! + leg2.homeScore!;
+
+  if (aggregateA !== aggregateB) return aggregateA > aggregateB ? clubA : clubB;
+  if (leg1.awayGoalsRule) {
+    const awayGoalsA = leg2.awayScore!;
+    const awayGoalsB = leg1.awayScore!;
+    if (awayGoalsA !== awayGoalsB) return awayGoalsA > awayGoalsB ? clubA : clubB;
+  }
+
+  if (leg2.homePenalties !== undefined && leg2.awayPenalties !== undefined) {
+    const clubAPenalties = leg2.awayPenalties!;
+    const clubBPenalties = leg2.homePenalties!;
+    if (clubAPenalties !== clubBPenalties) return clubAPenalties > clubBPenalties ? clubA : clubB;
+  }
+  return clubA;
+}
+
 export function autoPromotionCount(rules: LeagueRules): number {
   return rules.playoffSlots > 0 ? Math.max(0, rules.promotionSlots - 1) : rules.promotionSlots;
 }
@@ -130,6 +158,9 @@ export function generateKnockoutFixtures(params: {
   roundSlug: string;
   varEnabled: boolean;
   homeBySeed?: boolean;
+  twoLegged?: boolean;
+  awayGoalsRule?: boolean;
+  legSpacingDays?: number;
 }): MatchFixture[] {
   const { participantIds, clubs, season, masterSeed, competitionType, competitionId, competitionName, roundName, matchday, date, roundSlug, varEnabled } = params;
   const clubMap = new Map(clubs.map((c) => [c.id, c]));
@@ -140,7 +171,7 @@ export function generateKnockoutFixtures(params: {
     if (!first || !second) continue;
     const home = params.homeBySeed ? first : (i / 2) % 2 === 0 ? first : second;
     const away = home.id === first.id ? second : first;
-    fixtures.push({
+    const baseFixture: MatchFixture = {
       id: `${competitionId}-${season}-${roundSlug}-${i / 2}`,
       season,
       competitionType,
@@ -156,6 +187,35 @@ export function generateKnockoutFixtures(params: {
       seed: SeededRng.combine(masterSeed, season, competitionId, roundSlug, home.id, away.id),
       played: false,
       varEnabled,
+    };
+    if (!params.twoLegged) {
+      fixtures.push(baseFixture);
+      continue;
+    }
+
+    const tieId = `${competitionId}-${season}-${roundSlug}-${i / 2}`;
+    fixtures.push({
+      ...baseFixture,
+      id: `${tieId}-leg1`,
+      tieId,
+      leg: 1,
+      twoLegged: true,
+      awayGoalsRule: params.awayGoalsRule ?? false,
+      date,
+    });
+    fixtures.push({
+      ...baseFixture,
+      id: `${tieId}-leg2`,
+      tieId,
+      leg: 2,
+      twoLegged: true,
+      awayGoalsRule: params.awayGoalsRule ?? false,
+      date: addDays(date, params.legSpacingDays ?? 7),
+      homeClubId: away.id,
+      awayClubId: home.id,
+      homeName: away.name,
+      awayName: home.name,
+      seed: SeededRng.combine(masterSeed, season, competitionId, roundSlug, away.id, home.id),
     });
   }
   return fixtures;
@@ -295,6 +355,9 @@ export function generatePromotionPlayoffFixtures(params: {
     roundSlug: knockoutRoundName(field.length).toLowerCase().replace(/[^a-z0-9]+/g, '-'),
     varEnabled: rules.varEnabled,
     homeBySeed: true,
+    twoLegged: true,
+    awayGoalsRule: rules.awayGoalsRule,
+    legSpacingDays: 7,
   });
 }
 

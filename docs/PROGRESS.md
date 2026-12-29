@@ -19,7 +19,7 @@ Aturan kerja: setiap fase dikerjakan berurutan, wajib meninggalkan build yang bi
 | Fase 5 | PWA, mobile, optimasi | Selesai & terverifikasi |
 | Fase 6 | Testing & dokumentasi | Selesai & terverifikasi |
 
-Status verifikasi terakhir: `npm run test` 35/35 lulus, `npm run lint` bersih, `npm run build` sukses. PWA, mobile 375px/768px, reload offline, Match Center live controls, advance-week Web Worker, dan alur utama browser terverifikasi. Laporan akhir tersedia di `docs/QA-FINAL.md`.
+Status verifikasi terakhir: `npm run test` 36/36 lulus, `npm run lint` bersih, `npm run build` sukses. PWA, mobile 375px/768px, reload offline, Match Center live controls, advance-week Web Worker, knockout dua leg, dan alur utama browser terverifikasi. Laporan akhir tersedia di `docs/QA-FINAL.md`.
 
 ## Fase 0 — Quick Wins & Fondasi (Selesai)
 
@@ -151,11 +151,18 @@ Status verifikasi terakhir: `npm run test` 35/35 lulus, `npm run lint` bersih, `
 - [x] Timeout dan error memiliki fallback sinkron ke advanceWeek.
 - [x] Worker dipisahkan sebagai chunk build dan dapat diprecache PWA.
 
+### Paket 3 — Knockout Dua Leg (Selesai)
+
+- [x] Fixture kontinental dan playoff promosi memakai tie dua leg.
+- [x] Leg 2 dibalik home/away.
+- [x] Pemenang dihitung dari agregat, gol tandang, dan adu penalti.
+- [x] UI kompetisi menampilkan label leg dan agregat ketika kedua leg dimainkan.
+
 ## Keterbatasan Diketahui Saat Ini
 
 - Kontinental: 7 grup × 3 tim → 8 besar knockout (juara grup + runner-up terbaik); format dapat disesuaikan dengan jumlah liga.
 - Internasional: round-robin satu grup, belum ada kualifikasi Piala Dunia/turnamen regional.
-- Knockout satu leg; belum ada agregat dua leg atau aturan gol tandang.
+- Piala domestik dan Piala Super tetap menggunakan knockout satu leg; kontinental dan playoff promosi menggunakan dua leg.
 - Tim nasional belum bisa dikelola user; belum ada pemanggilan skuad, cedera saat tugas internasional, atau staf timnas.
 - Krisis keuangan baru memicu embargo dan penurunan kepercayaan dewan; belum ada penjualan paksa pemain atau pengurangan poin.
 - Browser desktop/mobile telah diuji untuk Quick Start, manajemen staf/suporter, transfer, akademi, dan navigasi utama.

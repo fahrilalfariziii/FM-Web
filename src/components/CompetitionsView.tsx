@@ -183,10 +183,16 @@ export function CompetitionsView() {
                   {group.fixtures.map((fx) => (
                     <div key={fx.id} className="px-4 py-3 flex items-center justify-between gap-3 text-xs">
                       <div className="font-mono text-slate-500 w-24 shrink-0">{formatDate(fx.date, settings.language)}</div>
-                      <div className="text-[11px] text-slate-500 w-24 shrink-0 truncate">{fx.roundName ?? `MD ${fx.matchday}`}</div>
+                      <div className="text-[11px] text-slate-500 w-24 shrink-0 truncate">
+                        {fx.roundName ?? `MD ${fx.matchday}`}{fx.twoLegged && fx.leg ? ` · Leg ${fx.leg}` : ''}
+                      </div>
                       <div className="flex-1 font-medium text-right truncate">{fx.homeName}</div>
                       <div className="font-mono font-bold tabular-nums w-16 text-center shrink-0">
-                        {fx.played ? `${fx.homeScore} – ${fx.awayScore}` : 'vs'}
+                        {fx.twoLegged && fx.aggregateHomeGoals !== undefined
+                          ? `${fx.aggregateHomeGoals} – ${fx.aggregateAwayGoals}`
+                          : fx.played
+                            ? `${fx.homeScore} – ${fx.awayScore}`
+                            : 'vs'}
                       </div>
                       <div className="flex-1 font-medium truncate">{fx.awayName}</div>
                       <button
@@ -315,7 +321,11 @@ export function CompetitionsView() {
                   <div className="font-mono text-slate-500 w-24 shrink-0">{formatDate(fx.date, settings.language)}</div>
                   <div className="flex-1 font-medium text-right truncate">{fx.homeName}</div>
                   <div className="font-mono font-bold tabular-nums w-16 text-center shrink-0">
-                    {fx.played ? `${fx.homeScore} – ${fx.awayScore}` : 'vs'}
+                    {fx.twoLegged && fx.aggregateHomeGoals !== undefined
+                      ? `${fx.aggregateHomeGoals} – ${fx.aggregateAwayGoals}`
+                      : fx.played
+                        ? `${fx.homeScore} – ${fx.awayScore}`
+                        : 'vs'}
                   </div>
                   <div className="flex-1 font-medium truncate">{fx.awayName}</div>
                   <button
@@ -406,7 +416,11 @@ export function CompetitionsView() {
                     <span className="font-mono text-slate-500">{formatDate(fx.date, settings.language)}</span>
                     <span className="font-medium text-right truncate">{fx.homeName}</span>
                     <span className="font-mono font-bold tabular-nums text-center">
-                      {fx.played ? `${fx.homeScore} – ${fx.awayScore}` : 'vs'}
+                      {fx.twoLegged && fx.aggregateHomeGoals !== undefined
+                        ? `${fx.aggregateHomeGoals} – ${fx.aggregateAwayGoals}`
+                        : fx.played
+                          ? `${fx.homeScore} – ${fx.awayScore}`
+                          : 'vs'}
                     </span>
                     <span className="font-medium truncate">{fx.awayName}</span>
                   </div>
