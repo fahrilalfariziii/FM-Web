@@ -26,7 +26,7 @@ Tombol `Lanjut` memanggil loop di `advanceWeek`. Urutan utamanya:
 6. Menjalankan youth intake tahunan bila waktunya tiba.
 7. Memeriksa target dewan dan akhir musim.
 
-Loop saat ini berjalan sinkron di thread utama browser. Match engine belum dipindahkan ke Web Worker.
+Advance week dijalankan melalui Web Worker native untuk memindahkan pemrosesan karier berat dari thread UI. Worker mengirim state dan result pekan kembali ke store, lalu save tetap ditulis melalui IndexedDB. Jika Worker tidak tersedia atau melewati timeout, store memakai fallback sinkron yang sama dengan engine.
 
 ## Penyimpanan
 

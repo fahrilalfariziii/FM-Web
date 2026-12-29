@@ -19,7 +19,7 @@ Aturan kerja: setiap fase dikerjakan berurutan, wajib meninggalkan build yang bi
 | Fase 5 | PWA, mobile, optimasi | Selesai & terverifikasi |
 | Fase 6 | Testing & dokumentasi | Selesai & terverifikasi |
 
-Status verifikasi terakhir: `npm run test` 35/35 lulus, `npm run lint` bersih, `npm run build` sukses. PWA, mobile 375px/768px, reload offline, Match Center live controls, dan alur utama browser terverifikasi. Laporan akhir tersedia di `docs/QA-FINAL.md`.
+Status verifikasi terakhir: `npm run test` 35/35 lulus, `npm run lint` bersih, `npm run build` sukses. PWA, mobile 375px/768px, reload offline, Match Center live controls, advance-week Web Worker, dan alur utama browser terverifikasi. Laporan akhir tersedia di `docs/QA-FINAL.md`.
 
 ## Fase 0 — Quick Wins & Fondasi (Selesai)
 
@@ -135,6 +135,22 @@ Status verifikasi terakhir: `npm run test` 35/35 lulus, `npm run lint` bersih, `
 - [x] Dokumentasi pengguna, arsitektur nyata, dan panduan modding ditambahkan.
 - [x] Audit akhir menghapus klaim server/capability palsu serta klaim persentase tak terukur.
 
+## Paket Rencana Berikutnya
+
+### Paket 1 — Kontrol Pertandingan Live (Selesai)
+
+- [x] Pergantian pemain manual.
+- [x] Perubahan taktik live untuk sisa pertandingan.
+- [x] Team talk live.
+- [x] Shortcut Space, S, T, dan Escape.
+
+### Paket 2 — Web Worker Advance Week (Selesai)
+
+- [x] Worker native memproses advance week di luar thread utama.
+- [x] Store menerima state dan result pekan dari worker.
+- [x] Timeout dan error memiliki fallback sinkron ke advanceWeek.
+- [x] Worker dipisahkan sebagai chunk build dan dapat diprecache PWA.
+
 ## Keterbatasan Diketahui Saat Ini
 
 - Kontinental: 7 grup × 3 tim → 8 besar knockout (juara grup + runner-up terbaik); format dapat disesuaikan dengan jumlah liga.
@@ -145,4 +161,4 @@ Status verifikasi terakhir: `npm run test` 35/35 lulus, `npm run lint` bersih, `
 - Browser desktop/mobile telah diuji untuk Quick Start, manajemen staf/suporter, transfer, akademi, dan navigasi utama.
 - Fase 2: pergantian pemain otomatis tetap tersedia, dengan pergantian manual, perubahan taktik live, team talk live, dan kontrol keyboard (Space, S, T, Escape) di Match Center.
 - Fase 2: visual 2D digerakkan keyframe hasil simulasi (bukan engine fisika terpisah); replay tersedia untuk laga yang menyimpan keyframe (terutama laga user).
-- Fase 2: simulasi satu laga berjalan sinkron di main thread (~8 ms/laga); belum dipindah ke Web Worker.
+- Fase 2: advance-week berjalan melalui Web Worker; match live tunggal tetap sinkron dan dapat dipindahkan pada paket optimasi lanjutan.

@@ -20,6 +20,7 @@ Tanggal verifikasi: 29 Desember 2026
 - Service worker aktif pada browser production preview.
 - Match Center live menampilkan kontrol pergantian, team talk, taktik, dan keyboard.
 - Pergantian live berhasil dipilih pada browser dan menghasilkan sisa match state yang dapat dilanjutkan.
+- Advance week berhasil dijalankan melalui worker browser dan memindahkan karier ke tanggal pertandingan berikutnya.
 
 ## Audit Akhir
 

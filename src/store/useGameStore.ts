@@ -52,6 +52,7 @@ import type {
   TrainingFocusType,
   TransferOffer,
 } from '../engine/types';
+import type { AdvanceWeekResult } from '../engine/careerEngine';
 
 export interface ToastNotice {
   id: string;
@@ -190,6 +191,54 @@ function persistCareer(state: CareerState, keepBackup = false) {
       if (seq >= persistSeq) useGameStore.setState({ saveStatus: 'error' });
     }
   );
+}
+
+interface CareerWorkerResponse {
+  requestId: string;
+  ok: boolean;
+  career?: CareerState;
+  result?: AdvanceWeekResult;
+  error?: string;
+}
+
+async function advanceWeekInWorker(career: CareerState): Promise<{
+  career: CareerState;
+  result: AdvanceWeekResult;
+}> {
+  if (typeof Worker === 'undefined') {
+    const fallback = JSON.parse(JSON.stringify(career)) as CareerState;
+    return { career: fallback, result: advanceWeek(fallback) };
+  }
+
+  const requestId = `career-week-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const worker = new Worker(new URL('../workers/careerWorker.ts', import.meta.url), {
+    type: 'module',
+  });
+  const payload = JSON.parse(JSON.stringify(career)) as CareerState;
+
+  return new Promise((resolve, reject) => {
+    const timeout = window.setTimeout(() => {
+      worker.terminate();
+      reject(new Error('Worker pemrosesan pekan melewati batas waktu.'));
+    }, 30_000);
+
+    worker.onmessage = (event: MessageEvent<CareerWorkerResponse>) => {
+      window.clearTimeout(timeout);
+      worker.terminate();
+      const response = event.data;
+      if (response.requestId !== requestId || !response.ok || !response.career || !response.result) {
+        reject(new Error(response.error ?? 'Worker tidak mengembalikan hasil karier.'));
+        return;
+      }
+      resolve({ career: response.career, result: response.result });
+    };
+    worker.onerror = (event) => {
+      window.clearTimeout(timeout);
+      worker.terminate();
+      reject(new Error(event.message || 'Worker pemrosesan pekan gagal.'));
+    };
+    worker.postMessage({ requestId, career: payload });
+  });
 }
 
 export const useGameStore = create<GameStore>((set, get) => ({
@@ -427,9 +476,17 @@ export const useGameStore = create<GameStore>((set, get) => ({
     playSfx('advance', get().settings.audioEnabled);
 
     try {
-      // Clone shallow-safe copy for reactivity
-      const next: CareerState = JSON.parse(JSON.stringify(current));
-      const result = advanceWeek(next);
+      let next: CareerState;
+      let result: AdvanceWeekResult;
+      try {
+        const workerResult = await advanceWeekInWorker(current);
+        next = workerResult.career;
+        result = workerResult.result;
+      } catch {
+        next = JSON.parse(JSON.stringify(current)) as CareerState;
+        result = advanceWeek(next);
+        get().showToast('Pemrosesan pekan memakai jalur utama karena Worker tidak tersedia.', 'warning');
+      }
 
       await saveCareerToDb(next, result.seasonEnded);
       const slots = await listCareerSlots();
