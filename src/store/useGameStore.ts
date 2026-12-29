@@ -8,9 +8,10 @@ import {
   saveCareerToDb,
   saveSettingsToDb,
 } from '../db/database';
-import { advanceWeek, applyMatchResultToCareer, applyOptionFilePatch, resolveNewsChoice } from '../engine/careerEngine';
+import { advanceWeek, applyMatchResultToCareer, applyOptionFilePatch, hostCommunityEvent, renewStaffContract, resolveNewsChoice } from '../engine/careerEngine';
 import { facilityUpgradeCost, facilityUpgradeWeeks, reallocateBudget, recordTransaction } from '../engine/financeEngine';
 import { simulateMatch } from '../engine/matchEngine';
+import { isKnockoutFixture } from '../engine/competitionEngine';
 import { SeededRng } from '../engine/prng';
 import { runYouthIntake } from '../engine/trainingEngine';
 import {
@@ -18,6 +19,7 @@ import {
   evaluateAgentContractOffer,
   evaluateClubTransferOffer,
   finalizeTransfer,
+  resolveLoanOption,
 } from '../engine/transferEngine';
 import {
   applyContractRenewal,
@@ -44,6 +46,7 @@ import type {
   MatchFixture,
   OptionFilePatch,
   Player,
+  PlayerRole,
   ScoutingAssignment,
   TacticPreset,
   TrainingFocusType,
@@ -120,7 +123,9 @@ interface GameStore {
 
   // Squad & Player actions
   updatePlayerTrainingFocus: (playerId: string, focus: Player['trainingFocus']) => void;
+  updatePlayerTrainingRoleTarget: (playerId: string, role: PlayerRole | undefined) => void;
   updatePlayerMentor: (playerId: string, mentorId: string | null) => void;
+  resolveLoanOption: (playerId: string, exercise: boolean) => boolean;
   togglePlayerTransferList: (playerId: string) => void;
   togglePlayerLoanList: (playerId: string) => void;
   togglePlayerRegistered: (playerId: string) => void;
@@ -150,6 +155,8 @@ interface GameStore {
   toggleDelegation: (key: keyof CareerState['clubs'][number]['delegation']) => void;
   hireStaffMember: (staffId: string) => boolean;
   fireStaffMember: (staffId: string) => void;
+  renewStaffContract: (staffId: string, wage: number, years: number) => boolean;
+  hostCommunityEvent: (type: 'academy' | 'charity' | 'fan_meeting') => boolean;
   applyForJob: (vacancyId: string) => boolean;
   resignOrRetire: (retire: boolean) => void;
 
@@ -166,6 +173,23 @@ function applyThemeToDom(theme: 'dark' | 'light') {
   const root = document.documentElement;
   if (theme === 'dark') root.classList.add('dark');
   else root.classList.remove('dark');
+}
+
+let persistSeq = 0;
+
+// Fire-and-forget persistence with centralized saveStatus tracking
+function persistCareer(state: CareerState, keepBackup = false) {
+  const seq = ++persistSeq;
+  state.updatedAt = new Date().toISOString();
+  useGameStore.setState({ saveStatus: 'saving' });
+  void saveCareerToDb(state, keepBackup).then(
+    () => {
+      if (seq >= persistSeq) useGameStore.setState({ saveStatus: 'saved', lastSavedAt: state.updatedAt });
+    },
+    () => {
+      if (seq >= persistSeq) useGameStore.setState({ saveStatus: 'error' });
+    }
+  );
 }
 
 export const useGameStore = create<GameStore>((set, get) => ({
@@ -457,7 +481,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       generateKeyframes: true,
       teamTalkBonusHome: hClub.id === next.userClubId ? teamTalkBonus : 0,
       teamTalkBonusAway: aClub.id === next.userClubId ? teamTalkBonus : 0,
-      knockout: fx.competitionType === 'domestic_cup',
+      knockout: isKnockoutFixture(fx),
     });
 
     applyMatchResultToCareer(next, fx, out);
@@ -503,7 +527,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       news: current.news.map((n) => (n.id === newsId ? { ...n, read: true } : n)),
     };
     set({ career: next });
-    saveCareerToDb(next);
+    persistCareer(next);
   },
 
   answerNewsChoice: (newsId, choiceId) => {
@@ -512,7 +536,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const next: CareerState = JSON.parse(JSON.stringify(current));
     if (resolveNewsChoice(next, newsId, choiceId)) {
       set({ career: next });
-      saveCareerToDb(next);
+      persistCareer(next);
       get().showToast('Respon Anda telah diterapkan.', 'success');
     }
   },
@@ -525,7 +549,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       tactics: current.tactics.map((t) => (t.id === tactic.id ? tactic : t)),
     };
     set({ career: next });
-    saveCareerToDb(next);
+    persistCareer(next);
   },
 
   setActiveTactic: (tacticId) => {
@@ -533,7 +557,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!current) return;
     const next = { ...current, activeTacticId: tacticId };
     set({ career: next });
-    saveCareerToDb(next);
+    persistCareer(next);
     get().showToast('Preset taktik aktif diperbarui.', 'info');
   },
 
@@ -546,7 +570,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       activeTacticId: preset.id,
     };
     set({ career: next });
-    saveCareerToDb(next);
+    persistCareer(next);
     get().showToast(`Taktik "${preset.name}" ditambahkan.`, 'success');
   },
 
@@ -558,7 +582,18 @@ export const useGameStore = create<GameStore>((set, get) => ({
       players: current.players.map((p) => (p.id === playerId ? { ...p, trainingFocus: focus } : p)),
     };
     set({ career: next });
-    saveCareerToDb(next);
+    persistCareer(next);
+  },
+
+  updatePlayerTrainingRoleTarget: (playerId, role) => {
+    const current = get().career;
+    if (!current) return;
+    const next = {
+      ...current,
+      players: current.players.map((p) => (p.id === playerId ? { ...p, trainingRoleTarget: role } : p)),
+    };
+    set({ career: next });
+    persistCareer(next);
   },
 
   updatePlayerMentor: (playerId, mentorId) => {
@@ -569,8 +604,23 @@ export const useGameStore = create<GameStore>((set, get) => ({
       players: current.players.map((p) => (p.id === playerId ? { ...p, mentorId } : p)),
     };
     set({ career: next });
-    saveCareerToDb(next);
+    persistCareer(next);
     get().showToast('Pengaturan mentoring diperbarui.', 'success');
+  },
+
+  resolveLoanOption: (playerId, exercise) => {
+    const current = get().career;
+    if (!current) return false;
+    const next: CareerState = JSON.parse(JSON.stringify(current));
+    const result = resolveLoanOption(next, playerId, exercise);
+    if (!result.ok) {
+      get().showToast(result.message, 'error');
+      return false;
+    }
+    set({ career: next });
+    persistCareer(next);
+    get().showToast(result.message, 'success');
+    return true;
   },
 
   togglePlayerTransferList: (playerId) => {
@@ -581,7 +631,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       players: current.players.map((p) => (p.id === playerId ? { ...p, transferListed: !p.transferListed } : p)),
     };
     set({ career: next });
-    saveCareerToDb(next);
+    persistCareer(next);
   },
 
   togglePlayerLoanList: (playerId) => {
@@ -592,7 +642,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       players: current.players.map((p) => (p.id === playerId ? { ...p, loanListed: !p.loanListed } : p)),
     };
     set({ career: next });
-    saveCareerToDb(next);
+    persistCareer(next);
   },
 
   togglePlayerRegistered: (playerId) => {
@@ -603,7 +653,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       players: current.players.map((p) => (p.id === playerId ? { ...p, isRegistered: !p.isRegistered } : p)),
     };
     set({ career: next });
-    saveCareerToDb(next);
+    persistCareer(next);
   },
 
   setPlayerShirtNumber: (playerId, num) => {
@@ -615,7 +665,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       players: current.players.map((p) => (p.id === playerId ? { ...p, shirtNumber: safeNum } : p)),
     };
     set({ career: next });
-    saveCareerToDb(next);
+    persistCareer(next);
   },
 
   promoteYouthPlayer: (playerId) => {
@@ -637,7 +687,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
     next.activityLog.unshift({ date: next.currentDate, text: `Promosi akademi: ${p.name} naik ke tim utama.` });
     set({ career: next });
-    saveCareerToDb(next);
+    persistCareer(next);
     get().showToast(`${p.name} resmi dipromosikan ke tim utama!`, 'success');
   },
 
@@ -655,7 +705,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       ),
     };
     set({ career: next });
-    saveCareerToDb(next);
+    persistCareer(next);
     get().showToast(vice ? 'Wakil kapten diperbarui.' : 'Kapten tim diperbarui.', 'success');
   },
 
@@ -694,7 +744,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (evalRes.outcome === 'accepted') {
       const { overBudget } = applyContractRenewal(next, player, club, offer);
       set({ career: next });
-      saveCareerToDb(next);
+      persistCareer(next);
       get().showToast(
         overBudget
           ? `Kontrak ${player.name} disepakati! Perhatian: beban gaji melewati batas anggaran.`
@@ -707,7 +757,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       player.contract.lastNegotiationDate = next.currentDate;
       player.contract.pendingCounter = evalRes.counterOffer;
       set({ career: next });
-      saveCareerToDb(next);
+      persistCareer(next);
       get().showToast(evalRes.reason, 'info');
     } else {
       player.contract.negotiationStatus = 'rejected';
@@ -721,7 +771,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         text: `Negosiasi kontrak ditolak: ${player.name}`,
       });
       set({ career: next });
-      saveCareerToDb(next);
+      persistCareer(next);
       get().showToast(evalRes.reason, 'warning');
     }
     return evalRes;
@@ -736,7 +786,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       shortlistIds: exists ? current.shortlistIds.filter((id) => id !== playerId) : [playerId, ...current.shortlistIds],
     };
     set({ career: next });
-    saveCareerToDb(next);
+    persistCareer(next);
     get().showToast(exists ? 'Dihapus dari shortlist.' : 'Ditambahkan ke shortlist.', 'info');
   },
 
@@ -764,7 +814,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
     next.transfers.unshift(offer);
     set({ career: next });
-    saveCareerToDb(next);
+    persistCareer(next);
     get().showToast(clubEval.note, clubEval.status === 'rejected' ? 'warning' : 'success');
     return offer;
   },
@@ -800,7 +850,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
 
     set({ career: next });
-    saveCareerToDb(next);
+    persistCareer(next);
   },
 
   confirmAcceptedTransfer: (offerId) => {
@@ -812,10 +862,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const ok = finalizeTransfer(next, offer);
     if (ok) {
       set({ career: next });
-      saveCareerToDb(next);
+      persistCareer(next);
       get().showToast(`${offer.playerName} resmi bergabung dengan klub!`, 'success');
     } else {
-      get().showToast('Dana klub tidak mencukupi untuk menyelesaikan transfer.', 'error');
+      get().showToast('Transfer gagal: periksa dana, kuota skuad/asing, jendela transfer, atau embargo klub.', 'error');
     }
     return ok;
   },
@@ -828,7 +878,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       transfers: current.transfers.map((t) => (t.id === offerId ? { ...t, status: 'withdrawn' as const } : t)),
     };
     set({ career: next });
-    saveCareerToDb(next);
+    persistCareer(next);
     get().showToast('Tawaran transfer ditarik.', 'info');
   },
 
@@ -847,7 +897,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       return false;
     }
     set({ career: next });
-    saveCareerToDb(next);
+    persistCareer(next);
     get().showToast(`Scout ditugaskan ke ${region} selama ${weeks} pekan.`, 'success');
     return true;
   },
@@ -864,7 +914,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       },
     };
     set({ career: next });
-    saveCareerToDb(next);
+    persistCareer(next);
   },
 
   updateTrainingDaySlot: (dayIndex, half, focus) => {
@@ -880,7 +930,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       },
     };
     set({ career: next });
-    saveCareerToDb(next);
+    persistCareer(next);
   },
 
   triggerManualYouthIntake: () => {
@@ -889,7 +939,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const next: CareerState = JSON.parse(JSON.stringify(current));
     const created = runYouthIntake(next, next.userClubId, new SeededRng(Date.now()));
     set({ career: next });
-    saveCareerToDb(next);
+    persistCareer(next);
     get().showToast(`Youth Intake: ${created.length} pemain muda baru bergabung ke Akademi.`, 'success');
   },
 
@@ -901,7 +951,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!club) return;
     reallocateBudget(club, deltaToWageEur);
     set({ career: next });
-    saveCareerToDb(next);
+    persistCareer(next);
     get().showToast('Alokasi anggaran transfer/gaji diperbarui.', 'success');
   },
 
@@ -914,7 +964,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       clubs: current.clubs.map((c) => (c.id === current.userClubId ? { ...c, ticketPrice: safePrice } : c)),
     };
     set({ career: next });
-    saveCareerToDb(next);
+    persistCareer(next);
   },
 
   startFacilityUpgrade: (type) => {
@@ -935,7 +985,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     fac.upgradeCost = cost;
     recordTransaction(next.financeLedger, club, next.currentDate, 'facility', -cost, `Upgrade fasilitas ${type} → Lv.${fac.level + 1}`);
     set({ career: next });
-    saveCareerToDb(next);
+    persistCareer(next);
     get().showToast(`Peningkatan dimulai! Estimasi selesai dalam ${weeks} pekan.`, 'success');
     return true;
   },
@@ -952,7 +1002,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       ),
     };
     set({ career: next });
-    saveCareerToDb(next);
+    persistCareer(next);
   },
 
   hireStaffMember: (staffId) => {
@@ -970,7 +1020,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     member.clubId = club.id;
     recordTransaction(next.financeLedger, club, next.currentDate, 'other', -fee, `Kompensasi perekrutan staf ${member.name}`);
     set({ career: next });
-    saveCareerToDb(next);
+    persistCareer(next);
     get().showToast(`${member.name} resmi bergabung sebagai staf.`, 'success');
     return true;
   },
@@ -985,8 +1035,38 @@ export const useGameStore = create<GameStore>((set, get) => ({
     member.clubId = null;
     recordTransaction(next.financeLedger, club, next.currentDate, 'other', -member.wage * 4, `Pesangon pemutusan kontrak staf ${member.name}`);
     set({ career: next });
-    saveCareerToDb(next);
+    persistCareer(next);
     get().showToast(`${member.name} dilepas dari klub.`, 'info');
+  },
+
+  renewStaffContract: (staffId, wage, years) => {
+    const current = get().career;
+    if (!current) return false;
+    const next: CareerState = JSON.parse(JSON.stringify(current));
+    const result = renewStaffContract(next, staffId, wage, years);
+    if (!result.ok) {
+      get().showToast(result.message, 'error');
+      return false;
+    }
+    set({ career: next });
+    persistCareer(next);
+    get().showToast(result.message, 'success');
+    return true;
+  },
+
+  hostCommunityEvent: (type) => {
+    const current = get().career;
+    if (!current) return false;
+    const next: CareerState = JSON.parse(JSON.stringify(current));
+    const result = hostCommunityEvent(next, type);
+    if (!result.ok) {
+      get().showToast(result.message, 'error');
+      return false;
+    }
+    set({ career: next });
+    persistCareer(next);
+    get().showToast(result.message, 'success');
+    return true;
   },
 
   applyForJob: (vacancyId) => {
@@ -1011,7 +1091,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
     set({ career: next, activeView: 'dashboard', activeRoute: 'home.command', navHistory: [] });
     if (typeof window !== 'undefined') window.history.replaceState({ route: 'home.command' }, '', routeToHash('home.command'));
-    saveCareerToDb(next);
+    persistCareer(next);
     get().showToast(`Selamat! Anda resmi menjadi manajer ${newClub.name}.`, 'success');
     return true;
   },
@@ -1028,7 +1108,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       get().showToast('Anda mengundurkan diri. Silakan lamar lowongan pekerjaan baru.', 'warning');
     }
     set({ career: next });
-    saveCareerToDb(next);
+    persistCareer(next);
   },
 
   applyPatch: (patch) => {
@@ -1037,7 +1117,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const next: CareerState = JSON.parse(JSON.stringify(current));
     const res = applyOptionFilePatch(next, patch);
     set({ career: next });
-    saveCareerToDb(next);
+    persistCareer(next);
     get().showToast(`Patch "${patch.name}" diterapkan (${res.applied} perubahan).`, 'success');
     return res;
   },
@@ -1050,7 +1130,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       optionFiles: current.optionFiles.map((p) => (p.id === patchId ? { ...p, enabled: !p.enabled } : p)),
     };
     set({ career: next });
-    saveCareerToDb(next);
+    persistCareer(next);
   },
 
   updateEntityInline: (kind, id, fields) => {
@@ -1081,7 +1161,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       if (l) Object.assign(l, fields);
     }
     set({ career: next });
-    saveCareerToDb(next);
+    persistCareer(next);
     get().showToast('Perubahan editor disimpan.', 'success');
   },
 
@@ -1090,7 +1170,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!current) return;
     const next = { ...current, backupReminderDue: false };
     set({ career: next });
-    saveCareerToDb(next);
+    persistCareer(next);
   },
 
   clearPendingSeasonSummary: () => {
@@ -1098,6 +1178,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!current) return;
     const next = { ...current, pendingSeasonSummary: null };
     set({ career: next });
-    saveCareerToDb(next);
+    persistCareer(next);
   },
 }));

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FastForward, Pause, Play, Eye, ZoomIn, Zap } from 'lucide-react';
 import { useGameStore } from '../store/useGameStore';
-import { simulateMatch } from '../engine/matchEngine';
+import { computeTeamStatsFromEvents, simulateMatch } from '../engine/matchEngine';
+import { isKnockoutFixture } from '../engine/competitionEngine';
 import { MatchCanvas2D } from './MatchCanvas2D';
 import { MatchAnalyticsCharts } from './MatchAnalyticsCharts';
 import { ClubCrest } from './ClubCrest';
@@ -10,6 +11,12 @@ import { formatDate, ratingTone } from '../utils/format';
 import type { MatchFixture, MatchKeyframe } from '../engine/types';
 
 type ViewMode = 'full' | 'extended' | 'key' | 'commentary';
+
+const DETAIL_DEFAULTS: Record<'full' | 'balanced' | 'fast', { speed: 0 | 1 | 2 | 4; viewMode: ViewMode }> = {
+  full: { speed: 1, viewMode: 'full' },
+  balanced: { speed: 2, viewMode: 'extended' },
+  fast: { speed: 4, viewMode: 'key' },
+};
 
 export function MatchCenterView() {
   const {
@@ -23,9 +30,10 @@ export function MatchCenterView() {
     setActiveView,
   } = useGameStore();
 
-  const [mode, setMode] = useState<'pre' | 'live' | 'report'>('pre');
-  const [speed, setSpeed] = useState<0 | 1 | 2 | 4>(1);
-  const [viewMode, setViewMode] = useState<ViewMode>('full');
+  const detailDefaults = DETAIL_DEFAULTS[settings.simDetail] ?? DETAIL_DEFAULTS.balanced;
+  const [mode, setMode] = useState<'pre' | 'live' | 'replay' | 'report'>('pre');
+  const [speed, setSpeed] = useState<0 | 1 | 2 | 4>(detailDefaults.speed);
+  const [viewMode, setViewMode] = useState<ViewMode>(detailDefaults.viewMode);
   const [showShape, setShowShape] = useState(true);
   const [zoomFollowBall, setZoomFollowBall] = useState(false);
   const [teamTalkBonus, setTeamTalkBonus] = useState(0.03);
@@ -67,11 +75,15 @@ export function MatchCenterView() {
     }
   }, [fixture?.id, fixture?.played, activeRoute]);
 
-  // Playback loop advancing frameFloatRef smoothly while live
+  // Playback loop advancing frameFloatRef smoothly for live and replay modes
   useEffect(() => {
-    if (mode !== 'live' || !liveSim || !fixture) return;
-    const kfCount = liveSim.keyframes.length;
-    if (kfCount === 0) return;
+    if ((mode !== 'live' && mode !== 'replay') || !fixture) return;
+    const sim = mode === 'live' ? liveSim : null;
+    const keyframes = mode === 'live' ? sim?.keyframes : fixture.keyframes;
+    const events = mode === 'live' ? sim?.events : fixture.events;
+    if (!keyframes || keyframes.length === 0) return;
+    const kfCount = keyframes.length;
+    const evList = events ?? [];
 
     let rafId = 0;
     let lastTs = performance.now();
@@ -85,20 +97,22 @@ export function MatchCenterView() {
         const baseFramesPerSec = kfCount / 45;
         frameFloatRef.current = Math.min(kfCount - 1, frameFloatRef.current + dt * baseFramesPerSec * speed);
         const idx = Math.floor(frameFloatRef.current);
-        const kf = liveSim.keyframes[idx];
+        const kf = keyframes[idx];
         if (kf && kf.minute !== displayMinute) {
           setDisplayMinute(kf.minute);
-          const gCount = liveSim.events.filter((e) => e.minute <= kf.minute && (e.type === 'goal' || e.type === 'penalty_scored')).length;
+          const gCount = evList.filter((e) => e.minute <= kf.minute && (e.type === 'goal' || e.type === 'penalty_scored')).length;
           if (gCount > lastGoalRef.current) {
             lastGoalRef.current = gCount;
             playSfx('goal', settings.audioEnabled);
           }
         }
         if (frameFloatRef.current >= kfCount - 1) {
-          commitLiveMatchResult(fixture.id, liveSim).then(() => {
-            playSfx('whistle', settings.audioEnabled);
-            setMode('report');
-          });
+          if (mode === 'live' && sim) {
+            commitLiveMatchResult(fixture.id, sim).then(() => {
+              playSfx('whistle', settings.audioEnabled);
+              setMode('report');
+            });
+          }
           return;
         }
       }
@@ -150,15 +164,24 @@ export function MatchCenterView() {
       generateKeyframes: true,
       teamTalkBonusHome: homeClub.id === career.userClubId ? teamTalkBonus : 0,
       teamTalkBonusAway: awayClub.id === career.userClubId ? teamTalkBonus : 0,
-      knockout: fixture.competitionType === 'domestic_cup',
+      knockout: isKnockoutFixture(fixture),
     });
     frameFloatRef.current = 0;
     lastGoalRef.current = 0;
     setDisplayMinute(1);
-    setSpeed(1);
+    setSpeed(detailDefaults.speed);
     setLiveSim(out);
     setMode('live');
     playSfx('whistle', settings.audioEnabled);
+  };
+
+  const startReplay = () => {
+    if (!fixture.keyframes?.length) return;
+    frameFloatRef.current = 0;
+    lastGoalRef.current = 0;
+    setDisplayMinute(1);
+    setSpeed(detailDefaults.speed === 0 ? 2 : detailDefaults.speed);
+    setMode('replay');
   };
 
   const handleInstant = async () => {
@@ -175,54 +198,36 @@ export function MatchCenterView() {
     setMode('report');
   };
 
-  const activeEvents = mode === 'live' && liveSim
-    ? liveSim.events.filter((e) => e.minute <= displayMinute && (viewMode === 'full' || viewMode === 'commentary' || (viewMode === 'extended' ? e.isExtendedHighlight : e.isKeyHighlight)))
+  const isTimelineMode = (mode === 'live' && !!liveSim) || (mode === 'replay' && !!fixture.keyframes?.length && !!fixture.events?.length);
+  const timelineEvents = mode === 'live' && liveSim ? liveSim.events : mode === 'replay' ? fixture.events ?? [] : [];
+  const timelineReport = mode === 'live' && liveSim ? liveSim.report : fixture.report;
+
+  const activeEvents = isTimelineMode
+    ? timelineEvents.filter((e) => e.minute <= displayMinute && (viewMode === 'full' || viewMode === 'commentary' || (viewMode === 'extended' ? e.isExtendedHighlight : e.isKeyHighlight)))
     : fixture.events ?? [];
 
-  const liveHomeScore = mode === 'live' && liveSim
-    ? liveSim.events.filter((e) => e.minute <= displayMinute && e.team === 'home' && (e.type === 'goal' || e.type === 'penalty_scored')).length
+  const liveHomeScore = isTimelineMode
+    ? timelineEvents.filter((e) => e.minute <= displayMinute && e.team === 'home' && (e.type === 'goal' || e.type === 'penalty_scored')).length
     : fixture.homeScore ?? 0;
-  const liveAwayScore = mode === 'live' && liveSim
-    ? liveSim.events.filter((e) => e.minute <= displayMinute && e.team === 'away' && (e.type === 'goal' || e.type === 'penalty_scored')).length
+  const liveAwayScore = isTimelineMode
+    ? timelineEvents.filter((e) => e.minute <= displayMinute && e.team === 'away' && (e.type === 'goal' || e.type === 'penalty_scored')).length
     : fixture.awayScore ?? 0;
 
-  const currentKeyframes: MatchKeyframe[] = liveSim?.keyframes ?? fixture.keyframes ?? [];
+  const currentKeyframes: MatchKeyframe[] = (mode === 'live' ? liveSim?.keyframes : fixture.keyframes) ?? [];
   const report = fixture.report;
 
   const liveStats = useMemo(() => {
-    if (mode !== 'live' || !liveSim) return null;
-    const upToNow = liveSim.events.filter((e) => e.minute <= displayMinute);
-    const isShot = (t: string) =>
-      t === 'goal' ||
-      t === 'penalty_scored' ||
-      t === 'penalty_missed' ||
-      t === 'shot_saved' ||
-      t === 'shot_blocked' ||
-      t === 'shot_missed';
-    const homeShots = upToNow.filter((e) => e.team === 'home' && isShot(e.type)).length;
-    const awayShots = upToNow.filter((e) => e.team === 'away' && isShot(e.type)).length;
-    const homeYc = upToNow.filter((e) => e.team === 'home' && e.type === 'yellow_card').length;
-    const awayYc = upToNow.filter((e) => e.team === 'away' && e.type === 'yellow_card').length;
-    const homeRc = upToNow.filter((e) => e.team === 'home' && e.type === 'red_card').length;
-    const awayRc = upToNow.filter((e) => e.team === 'away' && e.type === 'red_card').length;
-    const xgPoint = [...liveSim.report.xgTimeline].reverse().find((pt) => pt.minute <= displayMinute);
-    const homeXg = xgPoint ? xgPoint.homeXg : 0;
-    const awayXg = xgPoint ? xgPoint.awayXg : 0;
-    const progress = Math.min(1, Math.max(0.05, displayMinute / 90));
-    const homePoss = Math.round(50 + (liveSim.report.homeStats.possession - 50) * progress);
-    return {
-      homePoss,
-      awayPoss: 100 - homePoss,
-      homeShots,
-      awayShots,
-      homeXg,
-      awayXg,
-      homeYc,
-      awayYc,
-      homeRc,
-      awayRc,
-    };
-  }, [mode, liveSim, displayMinute]);
+    if (!isTimelineMode) return null;
+    const eventsSource = mode === 'live' && liveSim ? liveSim.events : fixture.events ?? [];
+    const reportSource = mode === 'live' && liveSim ? liveSim.report : fixture.report;
+    const upToNow = eventsSource.filter((e) => e.minute <= displayMinute);
+    const possTimeline = reportSource?.possessionTimeline;
+    const possPoint = possTimeline ? [...possTimeline].reverse().find((pt) => pt.minute <= displayMinute) : undefined;
+    const homePoss = possPoint ? possPoint.home : 50;
+    const homeStats = computeTeamStatsFromEvents(upToNow, 'home', homePoss);
+    const awayStats = computeTeamStatsFromEvents(upToNow, 'away', 100 - homePoss);
+    return { homePoss, awayPoss: 100 - homePoss, homeStats, awayStats };
+  }, [isTimelineMode, mode, liveSim, fixture, displayMinute]);
 
   const weatherLabel = (w: string) => {
     const map: Record<string, string> = {
@@ -259,7 +264,13 @@ export function MatchCenterView() {
               {mode === 'pre' ? '— : —' : `${liveHomeScore} : ${liveAwayScore}`}
             </div>
             <div className="text-xs font-mono text-emerald-600 dark:text-emerald-400 mt-1 tabular-nums">
-              {mode === 'live' ? `${displayMinute}'${speed === 0 ? ' · JEDA' : ` · ${speed}x`}` : fixture.played ? 'FULL TIME' : 'PRAPERTANDINGAN'}
+              {mode === 'live'
+                ? `${displayMinute}'${speed === 0 ? ' · JEDA' : ` · ${speed}x`}`
+                : mode === 'replay'
+                ? `${displayMinute}' · REPLAY${speed === 0 ? ' · JEDA' : ` · ${speed}x`}`
+                : fixture.played
+                ? 'FULL TIME'
+                : 'PRAPERTANDINGAN'}
             </div>
           </div>
 
@@ -345,7 +356,7 @@ export function MatchCenterView() {
       )}
 
       {/* LIVE 2D MATCH VIEWER */}
-      {mode === 'live' && liveSim && (
+      {isTimelineMode && (
         <div className="grid lg:grid-cols-12 gap-5 items-start">
           <div className="lg:col-span-8 space-y-3">
             {/* Controls Bar */}
@@ -405,10 +416,10 @@ export function MatchCenterView() {
                 </select>
                 <button
                   type="button"
-                  onClick={finishLiveImmediately}
+                  onClick={mode === 'replay' ? () => setMode('report') : finishLiveImmediately}
                   className="px-3 py-1.5 text-xs font-semibold rounded-md bg-slate-900 dark:bg-slate-700 text-white cursor-pointer"
                 >
-                  Selesai
+                  {mode === 'replay' ? 'Tutup Replay' : 'Selesai'}
                 </button>
               </div>
             </div>
@@ -422,6 +433,7 @@ export function MatchCenterView() {
                 showShape={showShape}
                 zoomFollowBall={zoomFollowBall}
                 reducedMotion={settings.reducedMotion}
+                visualQuality={settings.visualQuality}
               />
             )}
 
@@ -433,15 +445,23 @@ export function MatchCenterView() {
               </div>
               <div>
                 <div className="text-slate-500">Tembakan</div>
-                <div className="font-mono font-bold tabular-nums mt-0.5">{liveStats ? `${liveStats.homeShots} - ${liveStats.awayShots}` : '0 - 0'}</div>
+                <div className="font-mono font-bold tabular-nums mt-0.5">
+                  {liveStats ? `${liveStats.homeStats.shots} - ${liveStats.awayStats.shots}` : '0 - 0'}
+                </div>
               </div>
               <div>
                 <div className="text-slate-500">xG</div>
-                <div className="font-mono font-bold tabular-nums mt-0.5">{liveStats ? `${liveStats.homeXg.toFixed(2)} - ${liveStats.awayXg.toFixed(2)}` : '0.00 - 0.00'}</div>
+                <div className="font-mono font-bold tabular-nums mt-0.5">
+                  {liveStats ? `${liveStats.homeStats.xg.toFixed(2)} - ${liveStats.awayStats.xg.toFixed(2)}` : '0.00 - 0.00'}
+                </div>
               </div>
               <div>
                 <div className="text-slate-500">Kartu K/M</div>
-                <div className="font-mono font-bold tabular-nums mt-0.5">{liveStats ? `${liveStats.homeYc}/${liveStats.homeRc} · ${liveStats.awayYc}/${liveStats.awayRc}` : '0/0 · 0/0'}</div>
+                <div className="font-mono font-bold tabular-nums mt-0.5">
+                  {liveStats
+                    ? `${liveStats.homeStats.yellowCards}/${liveStats.homeStats.redCards} · ${liveStats.awayStats.yellowCards}/${liveStats.awayStats.redCards}`
+                    : '0/0 · 0/0'}
+                </div>
               </div>
             </div>
           </div>
@@ -449,7 +469,7 @@ export function MatchCenterView() {
           {/* Live Commentary Feed */}
           <div className="lg:col-span-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden flex flex-col max-h-[540px]">
             <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 text-sm font-semibold">
-              Komentar Langsung
+              {mode === 'replay' ? 'Replay Highlight' : 'Komentar Langsung'}
             </div>
             <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/60 p-2 text-xs">
               {activeEvents.slice().reverse().map((ev) => (
@@ -473,13 +493,25 @@ export function MatchCenterView() {
                 MOTM: <span className="font-semibold text-emerald-600 dark:text-emerald-400">{report.motmName}</span> · Penonton: <span className="font-mono tabular-nums">{report.attendance.toLocaleString('id-ID')}</span> · Cuaca: {weatherLabel(report.weather)} · Wasit: {report.refereeName}
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setActiveView('dashboard')}
-              className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
-            >
-              Kembali ke Dashboard
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {!!fixture.keyframes?.length && !!fixture.events?.length && (
+                <button
+                  type="button"
+                  onClick={startReplay}
+                  className="px-4 py-2 text-xs font-semibold rounded-lg border border-emerald-500 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  Tonton Replay
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setActiveView('dashboard')}
+                className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
+              >
+                Kembali ke Dashboard
+              </button>
+            </div>
           </div>
 
           {/* Side-by-side Team Stats */}
@@ -505,6 +537,25 @@ export function MatchCenterView() {
           </div>
 
           <MatchAnalyticsCharts report={report} homeName={homeClub.name} awayName={awayClub.name} />
+
+          {/* Event Timeline */}
+          <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 text-sm font-semibold">
+              Timeline Kejadian
+            </div>
+            <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/60 p-2 text-xs">
+              {(fixture.events ?? [])
+                .filter((e) => e.isKeyHighlight || e.isExtendedHighlight)
+                .slice()
+                .reverse()
+                .map((ev) => (
+                  <div key={ev.id} className={`p-2.5 rounded ${ev.type === 'goal' || ev.type === 'penalty_scored' ? 'bg-emerald-500/12 font-semibold' : ''}`}>
+                    <span className="font-mono text-emerald-600 dark:text-emerald-400 mr-2 tabular-nums">{ev.minute}'</span>
+                    <span>{ev.commentary}</span>
+                  </div>
+                ))}
+            </div>
+          </div>
 
           {/* Player Ratings */}
           <div className="grid md:grid-cols-2 gap-5">

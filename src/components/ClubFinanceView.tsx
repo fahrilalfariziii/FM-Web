@@ -25,6 +25,8 @@ export function ClubFinanceView() {
     toggleDelegation,
     hireStaffMember,
     fireStaffMember,
+    renewStaffContract,
+    hostCommunityEvent,
     applyForJob,
     resignOrRetire,
     activeRoute,
@@ -280,7 +282,7 @@ export function ClubFinanceView() {
                   {career.financeLedger.filter((t) => t.clubId === club.id).slice(0, 40).map((tx) => (
                     <tr key={tx.id}>
                       <td className="py-2 pl-4 font-mono text-slate-500">{tx.date}</td>
-                      <td className="py-2 px-2">{({ matchday: 'Tiket Laga', wages: 'Gaji Pemain', staff_wages: 'Gaji Staf', contract_bonus: 'Bonus Kontrak', sponsor: 'Sponsor', merchandise: 'Merchandise', broadcast: 'Hak Siar', transfer_in: 'Transfer Masuk', transfer_out: 'Transfer Keluar', agent_fee: 'Biaya Agen', facility: 'Fasilitas', prize: 'Hadiah', loan_repayment: 'Cicilan Pinjaman', other: 'Lainnya' } as Record<string, string>)[tx.category] ?? tx.category.replace('_', ' ')}</td>
+                      <td className="py-2 px-2">{({ matchday: 'Tiket Laga', wages: 'Gaji Pemain', staff_wages: 'Gaji Staf', contract_bonus: 'Bonus Kontrak', sponsor: 'Sponsor', merchandise: 'Merchandise', broadcast: 'Hak Siar', transfer_in: 'Transfer Masuk', transfer_out: 'Transfer Keluar', agent_fee: 'Biaya Agen', facility: 'Fasilitas', prize: 'Hadiah', loan_repayment: 'Cicilan Pinjaman', loan_interest: 'Bunga Pinjaman', other: 'Lainnya' } as Record<string, string>)[tx.category] ?? tx.category.replace('_', ' ')}</td>
                       <td className="py-2 px-2">{tx.description}</td>
                       <td className={`py-2 px-2 text-right font-mono tabular-nums ${tx.amount >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'}`}>
                         {tx.amount >= 0 ? '+' : ''}{formatMoney(tx.amount, settings.currency)}
@@ -352,6 +354,9 @@ export function ClubFinanceView() {
                 </label>
               ))}
             </div>
+            <p className="text-xs text-slate-500">
+              Delegasi aktif akan dijalankan dalam loop mingguan: staf menjalankan tugas terpilih, hasil muncul di laporan, inbox, dan pembaruan klub.
+            </p>
           </div>
 
           <div className="grid lg:grid-cols-2 gap-5">
@@ -363,22 +368,32 @@ export function ClubFinanceView() {
                     <div>
                       <div className="font-semibold">{s.name}</div>
                       <div className="text-slate-500 capitalize">{s.role.replace(/_/g, ' ')} · Rating {s.rating}/20 · {formatMoney(s.wage, settings.currency)}/mgg</div>
+                      <div className="text-slate-500 mt-0.5">Kontrak s/d {formatDate(s.contractEnd, settings.language)}</div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setConfirmState({
-                          title: `Lepas Staf ${s.name}?`,
-                          description: `Mengakhiri kontrak ${s.name} (${s.role.replace(/_/g, ' ')}) akan segera menghapusnya dari struktur staf klub Anda.`,
-                          tone: 'warning',
-                          confirmLabel: 'Ya, Lepas Staf',
-                          action: () => fireStaffMember(s.id),
-                        })
-                      }
-                      className="px-2.5 py-1 border border-slate-300 dark:border-slate-700 hover:border-rose-500 hover:text-rose-500 rounded cursor-pointer"
-                    >
-                      Lepas
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => renewStaffContract(s.id, Math.round(s.wage * 1.1), 2)}
+                        className="px-2.5 py-1 border border-emerald-500/50 text-emerald-600 dark:text-emerald-400 rounded cursor-pointer"
+                      >
+                        Perbarui 2 th
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setConfirmState({
+                            title: `Lepas Staf ${s.name}?`,
+                            description: `Mengakhiri kontrak ${s.name} (${s.role.replace(/_/g, ' ')}) akan segera menghapusnya dari struktur staf klub Anda.`,
+                            tone: 'warning',
+                            confirmLabel: 'Ya, Lepas Staf',
+                            action: () => fireStaffMember(s.id),
+                          })
+                        }
+                        className="px-2.5 py-1 border border-slate-300 dark:border-slate-700 hover:border-rose-500 hover:text-rose-500 rounded cursor-pointer"
+                      >
+                        Lepas
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -514,6 +529,17 @@ export function ClubFinanceView() {
             >
               Atur Harga Tiket di Keuangan
             </button>
+            <div className="grid sm:grid-cols-3 gap-2 pt-2">
+              <button type="button" onClick={() => hostCommunityEvent('academy')} className="px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg hover:border-emerald-500 cursor-pointer">
+                Hari Terbuka Akademi (€25K)
+              </button>
+              <button type="button" onClick={() => hostCommunityEvent('charity')} className="px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg hover:border-emerald-500 cursor-pointer">
+                Program Amal (€40K)
+              </button>
+              <button type="button" onClick={() => hostCommunityEvent('fan_meeting')} className="px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg hover:border-emerald-500 cursor-pointer">
+                Temu Suporter (€18K)
+              </button>
+            </div>
           </div>
           <div className="lg:col-span-5 p-5 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl space-y-3 text-xs">
             <h2 className="text-sm font-semibold">Ekspektasi & Atmosfer</h2>

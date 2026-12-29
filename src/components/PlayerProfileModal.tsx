@@ -25,7 +25,9 @@ export function PlayerProfileModal() {
     togglePlayerTransferList,
     togglePlayerLoanList,
     updatePlayerTrainingFocus,
+    updatePlayerTrainingRoleTarget,
     updatePlayerMentor,
+    resolveLoanOption,
     renewPlayerContract,
     promoteYouthPlayer,
     setCaptain,
@@ -195,7 +197,7 @@ export function PlayerProfileModal() {
                 </div>
               </div>
 
-              <div className="grid sm:grid-cols-2 gap-4">
+              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div className="p-4 rounded-lg bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 space-y-2 text-xs">
                   <div className="font-semibold text-sm">Kepribadian & Status</div>
                   <div className="flex justify-between"><span className="text-slate-500">Profesionalisme</span><span className="font-mono">{player.scoutKnowledge >= 70 ? player.personality.professionalism : '?'}</span></div>
@@ -227,6 +229,16 @@ export function PlayerProfileModal() {
                         <button type="button" onClick={() => promoteYouthPlayer(player.id)} className="px-3 py-1.5 text-xs font-semibold bg-emerald-600 text-white rounded-md cursor-pointer">
                           Promosi ke Tim Utama
                         </button>
+                      )}
+                      {player.isOnLoan && player.loanOptionFee && (
+                        <>
+                          <button type="button" onClick={() => resolveLoanOption(player.id, true)} className="px-3 py-1.5 text-xs font-semibold bg-emerald-600 text-white rounded-md cursor-pointer">
+                            Jalankan Opsi Beli
+                          </button>
+                          <button type="button" onClick={() => resolveLoanOption(player.id, false)} className="px-3 py-1.5 text-xs border border-slate-300 dark:border-slate-700 rounded-md cursor-pointer">
+                            Kembalikan ke Klub Induk
+                          </button>
+                        </>
                       )}
                     </div>
                   </div>
@@ -364,6 +376,27 @@ export function PlayerProfileModal() {
                         onChange={(e) => setRenewWage(Number(e.target.value))}
                         className="w-full px-3 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-transparent font-mono"
                       />
+                    </label>
+                    <label className="block space-y-1 text-xs">
+                      <span className="text-slate-500 font-medium">Target Peran Pengembangan</span>
+                      <select
+                        value={player.trainingRoleTarget ?? ''}
+                        onChange={(e) => updatePlayerTrainingRoleTarget(player.id, e.target.value ? e.target.value as Player['trainingRoleTarget'] : undefined)}
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]"
+                      >
+                        <option value="">Tidak ada target</option>
+                        <option value="CD">Center Back</option>
+                        <option value="FB">Full Back</option>
+                        <option value="WB">Wing Back</option>
+                        <option value="DM_HOLD">Holding Midfielder</option>
+                        <option value="DLP">Deep-Lying Playmaker</option>
+                        <option value="CM_SUP">Box-to-Box Midfielder</option>
+                        <option value="AP">Advanced Playmaker</option>
+                        <option value="W">Winger</option>
+                        <option value="AF">Advanced Forward</option>
+                        <option value="GK_TRAD">Traditional Goalkeeper</option>
+                        <option value="SK">Sweeper Keeper</option>
+                      </select>
                     </label>
                     <label className="block space-y-1 text-xs">
                       <span className="text-slate-500">Durasi (tahun)</span>

@@ -1,6 +1,6 @@
 import { SeededRng } from './prng';
 import { addDays } from '../utils/format';
-import type { Club, League, MatchFixture, Player, StandingRow } from './types';
+import type { Club, League, LeagueRules, MatchFixture, NationalTeam, Player, StandingRow } from './types';
 
 export function generateLeagueFixtures(
   league: League,
@@ -84,6 +84,335 @@ export function generateLeagueFixtures(
   return fixtures.sort((a, b) => a.date.localeCompare(b.date) || a.matchday - b.matchday);
 }
 
+export function cupSlugFromName(leagueName: string): string {
+  return leagueName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+
+export function knockoutRoundName(teamCount: number): string {
+  if (teamCount <= 2) return 'Final';
+  if (teamCount <= 4) return 'Semi Final';
+  if (teamCount <= 8) return 'Perempat Final';
+  if (teamCount <= 16) return '16 Besar';
+  return '32 Besar';
+}
+
+export function isKnockoutFixture(fx: MatchFixture): boolean {
+  if (fx.competitionType === 'domestic_cup' || fx.competitionType === 'super_cup' || fx.competitionType === 'promotion_playoff') {
+    return true;
+  }
+  if (fx.competitionType === 'continental') return !fx.roundName?.startsWith('Fase Grup');
+  return false;
+}
+
+export function autoPromotionCount(rules: LeagueRules): number {
+  return rules.playoffSlots > 0 ? Math.max(0, rules.promotionSlots - 1) : rules.promotionSlots;
+}
+
+/** Standard bracket seed order (0-based) for power-of-two fields up to 8. */
+function seededBracketOrder(size: number): number[] {
+  if (size <= 2) return [0, 1];
+  if (size === 4) return [0, 3, 1, 2];
+  if (size === 8) return [0, 7, 3, 4, 1, 6, 2, 5];
+  return Array.from({ length: size }, (_, i) => i);
+}
+
+export function generateKnockoutFixtures(params: {
+  competitionType: MatchFixture['competitionType'];
+  competitionId: string;
+  competitionName: string;
+  season: number;
+  roundName: string;
+  matchday: number;
+  date: string;
+  participantIds: string[];
+  clubs: Club[];
+  masterSeed: number;
+  roundSlug: string;
+  varEnabled: boolean;
+  homeBySeed?: boolean;
+}): MatchFixture[] {
+  const { participantIds, clubs, season, masterSeed, competitionType, competitionId, competitionName, roundName, matchday, date, roundSlug, varEnabled } = params;
+  const clubMap = new Map(clubs.map((c) => [c.id, c]));
+  const fixtures: MatchFixture[] = [];
+  for (let i = 0; i + 1 < participantIds.length; i += 2) {
+    const first = clubMap.get(participantIds[i]);
+    const second = clubMap.get(participantIds[i + 1]);
+    if (!first || !second) continue;
+    const home = params.homeBySeed ? first : (i / 2) % 2 === 0 ? first : second;
+    const away = home.id === first.id ? second : first;
+    fixtures.push({
+      id: `${competitionId}-${season}-${roundSlug}-${i / 2}`,
+      season,
+      competitionType,
+      competitionId,
+      competitionName,
+      matchday,
+      roundName,
+      date,
+      homeClubId: home.id,
+      awayClubId: away.id,
+      homeName: home.name,
+      awayName: away.name,
+      seed: SeededRng.combine(masterSeed, season, competitionId, roundSlug, home.id, away.id),
+      played: false,
+      varEnabled,
+    });
+  }
+  return fixtures;
+}
+
+export function generateSuperCupFixture(params: {
+  league: League;
+  season: number;
+  startDate: string;
+  masterSeed: number;
+  leagueChampionId: string;
+  cupWinnerId: string;
+  cupRunnerUpId?: string;
+  clubs: Club[];
+}): MatchFixture[] {
+  const { league, season, startDate, masterSeed, clubs } = params;
+  const championId = params.leagueChampionId;
+  let opponentId = params.cupWinnerId;
+  if (opponentId === championId && params.cupRunnerUpId) opponentId = params.cupRunnerUpId;
+  if (!championId || !opponentId || championId === opponentId) return [];
+  return generateKnockoutFixtures({
+    competitionType: 'super_cup',
+    competitionId: `super-${league.id}`,
+    competitionName: `Piala Super ${league.name}`,
+    season,
+    roundName: 'Final',
+    matchday: 0,
+    date: addDays(startDate, 2),
+    participantIds: [championId, opponentId],
+    clubs,
+    masterSeed,
+    roundSlug: 'final',
+    varEnabled: league.rules.varEnabled,
+    homeBySeed: true,
+  });
+}
+
+export function generateContinentalGroupFixtures(params: {
+  entriesByLeague: Array<{ leagueId: string; clubIds: string[] }>;
+  clubs: Club[];
+  season: number;
+  startDate: string;
+  masterSeed: number;
+}): MatchFixture[] {
+  const { entriesByLeague, clubs, season, startDate, masterSeed } = params;
+  const groupCount = entriesByLeague.length;
+  if (groupCount < 2) return [];
+  const potCount = Math.min(...entriesByLeague.map((e) => e.clubIds.length));
+  if (potCount < 2) return [];
+  const clubMap = new Map(clubs.map((c) => [c.id, c]));
+  const competitionId = `continental-${season}`;
+  const competitionName = `Liga Kontinental ${season}`;
+  const fixtures: MatchFixture[] = [];
+  const firstRoundDate = addDays(startDate, 45);
+
+  for (let g = 0; g < groupCount; g++) {
+    const members: string[] = [];
+    for (let pot = 0; pot < potCount; pot++) {
+      const leagueEntry = entriesByLeague[((g - pot) % groupCount + groupCount) % groupCount];
+      const clubId = leagueEntry.clubIds[pot];
+      if (clubId && clubMap.has(clubId) && !members.includes(clubId)) members.push(clubId);
+    }
+    if (members.length < 2) continue;
+
+    const teams = members.slice();
+    if (teams.length % 2 === 1) teams.push('__BYE__');
+    const n = teams.length;
+    const rounds = n - 1;
+    const groupName = `Fase Grup ${String.fromCharCode(65 + g)}`;
+    for (let r = 0; r < rounds; r++) {
+      const matchDate = addDays(firstRoundDate, r * 14);
+      let matchIdx = 0;
+      for (let i = 0; i < n / 2; i++) {
+        const a = teams[i];
+        const b = teams[n - 1 - i];
+        if (a === '__BYE__' || b === '__BYE__') continue;
+        const swap = (r + i) % 2 === 1;
+        const homeId = swap ? b : a;
+        const awayId = swap ? a : b;
+        const home = clubMap.get(homeId);
+        const away = clubMap.get(awayId);
+        if (!home || !away) continue;
+        fixtures.push({
+          id: `${competitionId}-g${g + 1}-md${r + 1}-${matchIdx}`,
+          season,
+          competitionType: 'continental',
+          competitionId,
+          competitionName,
+          matchday: r + 1,
+          roundName: groupName,
+          date: matchDate,
+          homeClubId: home.id,
+          awayClubId: away.id,
+          homeName: home.name,
+          awayName: away.name,
+          seed: SeededRng.combine(masterSeed, season, competitionId, g + 1, r + 1, home.id, away.id),
+          played: false,
+          varEnabled: true,
+        });
+        matchIdx++;
+      }
+      const last = teams.pop()!;
+      teams.splice(1, 0, last);
+    }
+  }
+  return fixtures.sort((a, b) => a.date.localeCompare(b.date) || a.matchday - b.matchday);
+}
+
+export function generatePromotionPlayoffFixtures(params: {
+  league: League;
+  season: number;
+  date: string;
+  masterSeed: number;
+  standingsClubIds: string[];
+  clubs: Club[];
+}): MatchFixture[] {
+  const { league, season, date, masterSeed, standingsClubIds, clubs } = params;
+  const rules = league.rules;
+  if (rules.playoffSlots < 2) return [];
+  const autoCount = autoPromotionCount(rules);
+  const candidates = standingsClubIds.slice(autoCount, autoCount + rules.playoffSlots);
+  if (candidates.length < 2) return [];
+  const size = 2 ** Math.floor(Math.log2(candidates.length));
+  const field = seededBracketOrder(size).map((seedIdx) => candidates[seedIdx]).filter(Boolean);
+  if (field.length < 2) return [];
+  return generateKnockoutFixtures({
+    competitionType: 'promotion_playoff',
+    competitionId: `promo-${league.id}`,
+    competitionName: `Playoff Promosi ${league.name}`,
+    season,
+    roundName: knockoutRoundName(field.length),
+    matchday: 1,
+    date,
+    participantIds: field,
+    clubs,
+    masterSeed,
+    roundSlug: knockoutRoundName(field.length).toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+    varEnabled: rules.varEnabled,
+    homeBySeed: true,
+  });
+}
+
+export interface InternationalStandingRow {
+  teamId: string;
+  teamName: string;
+  played: number;
+  won: number;
+  drawn: number;
+  lost: number;
+  goalsFor: number;
+  goalsAgainst: number;
+  goalDiff: number;
+  points: number;
+}
+
+export function computeInternationalStandings(
+  teams: NationalTeam[],
+  fixtures: MatchFixture[],
+  season: number
+): InternationalStandingRow[] {
+  const rows = new Map<string, InternationalStandingRow>();
+  for (const t of teams) {
+    rows.set(t.id, {
+      teamId: t.id,
+      teamName: t.name,
+      played: 0,
+      won: 0,
+      drawn: 0,
+      lost: 0,
+      goalsFor: 0,
+      goalsAgainst: 0,
+      goalDiff: 0,
+      points: 0,
+    });
+  }
+  const played = fixtures
+    .filter((f) => f.competitionType === 'international' && f.season === season && f.played && f.homeScore !== undefined && f.awayScore !== undefined)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  for (const f of played) {
+    const h = rows.get(f.homeClubId);
+    const a = rows.get(f.awayClubId);
+    if (!h || !a) continue;
+    h.played++;
+    a.played++;
+    h.goalsFor += f.homeScore!;
+    h.goalsAgainst += f.awayScore!;
+    a.goalsFor += f.awayScore!;
+    a.goalsAgainst += f.homeScore!;
+    if (f.homeScore! > f.awayScore!) {
+      h.won++;
+      a.lost++;
+      h.points += 3;
+    } else if (f.homeScore! < f.awayScore!) {
+      a.won++;
+      h.lost++;
+      a.points += 3;
+    } else {
+      h.drawn++;
+      a.drawn++;
+      h.points++;
+      a.points++;
+    }
+  }
+  return Array.from(rows.values())
+    .map((r) => ({ ...r, goalDiff: r.goalsFor - r.goalsAgainst }))
+    .sort((a, b) => b.points - a.points || b.goalDiff - a.goalDiff || b.goalsFor - a.goalsFor || a.teamName.localeCompare(b.teamName));
+}
+
+export function generateInternationalFixtures(
+  teams: NationalTeam[],
+  season: number,
+  startDate: string,
+  masterSeed: number
+): MatchFixture[] {
+  if (teams.length < 2) return [];
+  const competitionId = `intl-${season}`;
+  const competitionName = `Kejuaraan Internasional ${season}`;
+  const teamsList = teams.slice();
+  if (teamsList.length % 2 === 1) teamsList.push(null as unknown as NationalTeam);
+  const n = teamsList.length;
+  const rounds = n - 1;
+  const firstRoundDate = addDays(startDate, 35);
+  const fixtures: MatchFixture[] = [];
+
+  for (let r = 0; r < rounds; r++) {
+    const matchDate = addDays(firstRoundDate, r * 7);
+    let idx = 0;
+    for (let i = 0; i < n / 2; i++) {
+      const a = teamsList[i];
+      const b = teamsList[n - 1 - i];
+      if (!a || !b) continue;
+      const swap = (r + i) % 2 === 1;
+      const home = swap ? b : a;
+      const away = swap ? a : b;
+      fixtures.push({
+        id: `intl-${season}-md${r + 1}-${idx}`,
+        season,
+        competitionType: 'international',
+        competitionId,
+        competitionName,
+        matchday: r + 1,
+        date: matchDate,
+        homeClubId: home.id,
+        awayClubId: away.id,
+        homeName: home.name,
+        awayName: away.name,
+        seed: SeededRng.combine(masterSeed, season, competitionId, r + 1, home.id, away.id),
+        played: false,
+      });
+      idx++;
+    }
+    const last = teamsList.pop()!;
+    teamsList.splice(1, 0, last);
+  }
+  return fixtures.sort((a, b) => a.date.localeCompare(b.date) || a.matchday - b.matchday);
+}
+
 export function generateDomesticCupFixtures(
   clubs: Club[],
   leagueName: string,
@@ -91,7 +420,7 @@ export function generateDomesticCupFixtures(
   startDate: string,
   masterSeed: number
 ): MatchFixture[] {
-  const cupSlug = leagueName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const cupSlug = cupSlugFromName(leagueName);
   const rng = new SeededRng(SeededRng.combine(masterSeed, season, 'cup', cupSlug));
   const pool = rng.shuffle(clubs.slice(0, 8)); // 8-team knockout quarterfinals -> final
   const fixtures: MatchFixture[] = [];

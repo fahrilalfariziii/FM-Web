@@ -65,7 +65,7 @@ export function ClubCrest({ crest, size = 36, className = '' }: ClubCrestProps) 
         y="56"
         textAnchor="middle"
         fill={crest.pattern === 'solid' ? textColor : '#ffffff'}
-        fontFamily="'Barlow Condensed', sans-serif"
+        fontFamily="ui-sans-serif, system-ui, sans-serif"
         fontWeight="700"
         fontSize="26"
         letterSpacing="1"

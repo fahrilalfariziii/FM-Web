@@ -487,18 +487,24 @@ export type MatchEventType =
   | 'penalty_scored'
   | 'penalty_missed'
   | 'own_goal'
+  | 'rebound'
   | 'tackle'
   | 'interception'
+  | 'clearance'
+  | 'duel'
   | 'foul'
+  | 'advantage'
   | 'yellow_card'
   | 'red_card'
   | 'corner'
   | 'free_kick'
   | 'throw_in'
+  | 'goal_kick'
   | 'offside'
   | 'var_review'
   | 'injury'
   | 'substitution'
+  | 'stoppage_time'
   | 'halftime'
   | 'fulltime'
   | 'extratime'
@@ -520,6 +526,8 @@ export interface MatchEvent {
   endX?: number;
   endY?: number;
   xg?: number;
+  success?: boolean;
+  keyPass?: boolean;
   isKeyHighlight: boolean;
   isExtendedHighlight: boolean;
   commentary: string;
@@ -544,6 +552,8 @@ export interface MatchKeyframe {
   home: MatchKeyframePlayer[];
   away: MatchKeyframePlayer[];
   eventType?: MatchEventType;
+  actorId?: string;
+  targetId?: string;
 }
 
 export interface MatchTeamStats {
@@ -613,6 +623,7 @@ export interface MatchReport {
   shotMap: ShotPoint[];
   passingNetwork: PassingEdge[];
   xgTimeline: Array<{ minute: number; homeXg: number; awayXg: number }>;
+  possessionTimeline?: Array<{ minute: number; home: number }>;
   motmPlayerId: string;
   motmName: string;
   attendance: number;
@@ -629,7 +640,14 @@ export interface MatchReport {
 export interface MatchFixture {
   id: string;
   season: number;
-  competitionType: 'league' | 'domestic_cup' | 'continental' | 'international' | 'friendly';
+  competitionType:
+    | 'league'
+    | 'domestic_cup'
+    | 'super_cup'
+    | 'continental'
+    | 'promotion_playoff'
+    | 'international'
+    | 'friendly';
   competitionId: string;
   competitionName: string;
   matchday: number;
@@ -897,7 +915,6 @@ export interface AppSettings {
   audioEnabled: boolean;
   reducedMotion: boolean;
   visualQuality: VisualQuality;
-  crestMode: 'svg_only' | 'asset_pack';
   simDetail: 'full' | 'balanced' | 'fast';
   dashboardHiddenWidgets: string[];
   dashboardWidgetOrder: string[];

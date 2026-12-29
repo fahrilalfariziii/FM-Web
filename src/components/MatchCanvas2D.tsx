@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import type { Club, MatchKeyframe } from '../engine/types';
+import type { Club, MatchKeyframe, VisualQuality } from '../engine/types';
 
 interface MatchCanvas2DProps {
   keyframes: MatchKeyframe[];
@@ -9,6 +9,7 @@ interface MatchCanvas2DProps {
   showShape: boolean;
   zoomFollowBall: boolean;
   reducedMotion: boolean;
+  visualQuality: VisualQuality;
 }
 
 export function MatchCanvas2D({
@@ -19,6 +20,7 @@ export function MatchCanvas2D({
   showShape,
   zoomFollowBall,
   reducedMotion,
+  visualQuality,
 }: MatchCanvas2DProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -33,7 +35,8 @@ export function MatchCanvas2D({
     const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
     const render = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const maxDpr = visualQuality === 'low' ? 1 : visualQuality === 'medium' ? 1.5 : 2;
+      const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
       const rect = canvas.getBoundingClientRect();
       if (canvas.width !== Math.round(rect.width * dpr) || canvas.height !== Math.round(rect.height * dpr)) {
         canvas.width = Math.max(1, Math.round(rect.width * dpr));
@@ -76,7 +79,7 @@ export function MatchCanvas2D({
       const pad = 16;
       const pw = w - pad * 2;
       const ph = h - pad * 2;
-      const stripes = 12;
+      const stripes = visualQuality === 'low' ? 6 : 12;
       for (let s = 0; s < stripes; s++) {
         ctx.fillStyle = s % 2 === 0 ? '#166534' : '#145a2f';
         ctx.fillRect(pad + (pw / stripes) * s, pad, pw / stripes + 0.5, ph);
@@ -124,14 +127,23 @@ export function MatchCanvas2D({
       const mapY = (y: number) => pad + (y / 100) * ph;
 
       if (k0 && k1) {
-        const homePts = k0.home.map((p, idx) => {
-          const p1 = k1.home[idx] ?? p;
-          return { ...p, sx: mapX(lerp(p.x, p1.x, t)), sy: mapY(lerp(p.y, p1.y, t)) };
-        });
-        const awayPts = k0.away.map((p, idx) => {
-          const p1 = k1.away[idx] ?? p;
-          return { ...p, sx: mapX(lerp(p.x, p1.x, t)), sy: mapY(lerp(p.y, p1.y, t)) };
-        });
+        const buildPts = (cur: MatchKeyframe['home'], next: MatchKeyframe['home']) => {
+          const nextById = new Map(next.map((p) => [p.id, p]));
+          return cur.map((p) => {
+            const p1 = nextById.get(p.id) ?? p;
+            return {
+              ...p,
+              sx: mapX(lerp(p.x, p1.x, t)),
+              sy: mapY(lerp(p.y, p1.y, t)),
+              vx: mapX(p1.x) - mapX(p.x),
+              vy: mapY(p1.y) - mapY(p.y),
+            };
+          });
+        };
+        const homePts = buildPts(k0.home, k1.home);
+        const awayPts = buildPts(k0.away, k1.away);
+        const now = performance.now() / 1000;
+        const pulse = reducedMotion ? 0.65 : (Math.sin(now * 6) + 1) / 2;
 
         // Optional tactical shape connector lines
         if (showShape) {
@@ -152,22 +164,115 @@ export function MatchCanvas2D({
           }
         }
 
-        // Goal celebration pulse ring
+        const allPts = [...homePts, ...awayPts];
+        const actorPt = k0.actorId ? allPts.find((p) => p.id === k0.actorId) : undefined;
+        const targetPt = k0.targetId ? allPts.find((p) => p.id === k0.targetId) : undefined;
+        const eventType = k0.eventType;
+        const ballPx = mapX(ballX);
+        const ballPy = mapY(ballY);
+
+        // Action trajectory lines derived from the simulation event attached to the keyframe
+        if (eventType && eventType !== 'kickoff' && eventType !== 'halftime' && eventType !== 'fulltime') {
+          const isPassAction = eventType === 'pass' || eventType === 'through_ball' || eventType === 'cross';
+          const isShotAction =
+            eventType === 'goal' || eventType === 'penalty_scored' || eventType === 'penalty_missed' ||
+            eventType === 'shot_saved' || eventType === 'shot_blocked' || eventType === 'shot_missed';
+          if (isPassAction && targetPt) {
+            ctx.save();
+            ctx.strokeStyle = eventType === 'cross' ? 'rgba(250,204,21,0.6)' : 'rgba(255,255,255,0.5)';
+            ctx.lineWidth = 1.4;
+            ctx.setLineDash(eventType === 'through_ball' ? [6, 4] : [3, 4]);
+            ctx.lineDashOffset = reducedMotion ? 0 : -now * 18;
+            ctx.beginPath();
+            ctx.moveTo(ballPx, ballPy);
+            ctx.lineTo(targetPt.sx, targetPt.sy);
+            ctx.stroke();
+            ctx.restore();
+          } else if (isShotAction) {
+            const goalX = k0.possession === 'home' ? mapX(100) : mapX(0);
+            const goalY = mapY(50);
+            ctx.save();
+            ctx.strokeStyle = eventType === 'goal' || eventType === 'penalty_scored' ? 'rgba(250,204,21,0.85)' : 'rgba(248,113,113,0.7)';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([5, 3]);
+            ctx.lineDashOffset = reducedMotion ? 0 : -now * 26;
+            ctx.beginPath();
+            ctx.moveTo(ballPx, ballPy);
+            ctx.lineTo(goalX, goalY);
+            ctx.stroke();
+            ctx.restore();
+          } else if (eventType === 'dribble') {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(56,189,248,0.55)';
+            ctx.lineWidth = 1.4;
+            ctx.setLineDash([4, 4]);
+            ctx.lineDashOffset = reducedMotion ? 0 : -now * 16;
+            ctx.beginPath();
+            ctx.moveTo(mapX(k0.ballX), mapY(k0.ballY));
+            ctx.lineTo(ballPx, ballPy);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
+        // Event highlight rings around the actor and target
+        if (actorPt) {
+          const ringColor =
+            eventType === 'yellow_card' ? 'rgba(250,204,21,0.9)' :
+            eventType === 'red_card' ? 'rgba(239,68,68,0.95)' :
+            eventType === 'foul' ? 'rgba(249,115,22,0.85)' :
+            eventType === 'tackle' || eventType === 'interception' || eventType === 'clearance' ? 'rgba(56,189,248,0.85)' :
+            eventType === 'substitution' || eventType === 'injury' ? 'rgba(167,139,250,0.85)' :
+            'rgba(255,255,255,0.6)';
+          ctx.strokeStyle = ringColor;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(actorPt.sx, actorPt.sy, 12.5 + pulse * 2.5, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        if (targetPt && targetPt !== actorPt) {
+          ctx.strokeStyle = 'rgba(56,189,248,0.55)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(targetPt.sx, targetPt.sy, 12, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Goal celebration / key-event pulse rings
         if (k0.phase === 'celebration') {
-          ctx.strokeStyle = 'rgba(250,204,21,0.75)';
+          const burst = reducedMotion ? 0.4 : (now * 1.4) % 1;
+          ctx.strokeStyle = `rgba(250,204,21,${(1 - burst) * 0.85})`;
           ctx.lineWidth = 3;
           ctx.beginPath();
-          ctx.arc(mapX(ballX), mapY(ballY), 22, 0, Math.PI * 2);
+          ctx.arc(ballPx, ballPy, 20 + burst * 22, 0, Math.PI * 2);
           ctx.stroke();
         }
 
         const drawTeam = (pts: typeof homePts, primary: string, textColor: string, gkColor: string) => {
           for (const pt of pts) {
-            // Soft shadow
-            ctx.fillStyle = 'rgba(0,0,0,0.28)';
-            ctx.beginPath();
-            ctx.ellipse(pt.sx, pt.sy + 4, 8, 4.5, 0, 0, Math.PI * 2);
-            ctx.fill();
+            // Motion trail when sprinting between frames
+            if (!reducedMotion && visualQuality !== 'low') {
+              const speedPx = Math.hypot(pt.vx, pt.vy);
+              if (speedPx > 3) {
+                const trail = Math.min(14, speedPx * 0.35);
+                const len = Math.hypot(pt.vx, pt.vy) || 1;
+                ctx.strokeStyle = `${primary}55`;
+                ctx.lineWidth = 7;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(pt.sx, pt.sy);
+                ctx.lineTo(pt.sx - (pt.vx / len) * trail, pt.sy - (pt.vy / len) * trail);
+                ctx.stroke();
+                ctx.lineCap = 'butt';
+              }
+            }
+            // Soft shadow (skipped on low quality)
+            if (visualQuality !== 'low') {
+              ctx.fillStyle = 'rgba(0,0,0,0.28)';
+              ctx.beginPath();
+              ctx.ellipse(pt.sx, pt.sy + 4, 8, 4.5, 0, 0, Math.PI * 2);
+              ctx.fill();
+            }
 
             // Player body circle
             ctx.fillStyle = pt.pos === 'GK' ? gkColor : primary;
@@ -180,7 +285,7 @@ export function MatchCanvas2D({
 
             // Shirt number
             ctx.fillStyle = pt.pos === 'GK' ? '#0f172a' : textColor;
-            ctx.font = 'bold 9px "JetBrains Mono", monospace';
+            ctx.font = 'bold 9px ui-monospace, monospace';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillText(String(pt.num), pt.sx, pt.sy + 0.5);
@@ -214,7 +319,7 @@ export function MatchCanvas2D({
 
     rafId = requestAnimationFrame(render);
     return () => cancelAnimationFrame(rafId);
-  }, [keyframes, frameFloatRef, homeClub, awayClub, showShape, zoomFollowBall, reducedMotion]);
+  }, [keyframes, frameFloatRef, homeClub, awayClub, showShape, zoomFollowBall, reducedMotion, visualQuality]);
 
   return (
     <canvas

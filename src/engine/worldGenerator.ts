@@ -1,6 +1,11 @@
 import { SeededRng, clamp } from './prng';
 import { createDefaultTacticPresets } from './tacticsEngine';
-import { generateDomesticCupFixtures, generateLeagueFixtures } from './competitionEngine';
+import {
+  generateContinentalGroupFixtures,
+  generateDomesticCupFixtures,
+  generateInternationalFixtures,
+  generateLeagueFixtures,
+} from './competitionEngine';
 import type {
   BoardObjective,
   CareerMode,
@@ -714,6 +719,25 @@ export function generateInitialCareer(opts: CreateWorldOptions): CareerState {
     };
   });
 
+  const tier1Leagues = leagues.filter((l) => l.tier === 1 && l.rules.continentalSlots > 0);
+  fixtures.push(
+    ...generateContinentalGroupFixtures({
+      entriesByLeague: tier1Leagues.map((l) => ({
+        leagueId: l.id,
+        clubIds: clubs
+          .filter((c) => c.leagueId === l.id)
+          .sort((a, b) => b.reputation - a.reputation)
+          .slice(0, l.rules.continentalSlots)
+          .map((c) => c.id),
+      })),
+      clubs,
+      season,
+      startDate,
+      masterSeed,
+    })
+  );
+  fixtures.push(...generateInternationalFixtures(nationalTeams, season, startDate, masterSeed));
+
   const initialNews: NewsItem[] = [
     {
       id: 'news-welcome',
@@ -812,7 +836,7 @@ export function generateInitialCareer(opts: CreateWorldOptions): CareerState {
     mode: opts.mode,
     difficulty: opts.difficulty,
     databaseVersion: 'Clean Core 2026.1',
-    schemaVersion: 2,
+    schemaVersion: 3,
     currentDate: startDate,
     season,
     currentWeek: 1,

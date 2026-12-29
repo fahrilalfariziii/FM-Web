@@ -36,7 +36,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   audioEnabled: true,
   reducedMotion: false,
   visualQuality: 'high',
-  crestMode: 'svg_only',
   simDetail: 'balanced',
   dashboardHiddenWidgets: [],
   dashboardWidgetOrder: [
@@ -94,7 +93,17 @@ export async function saveCareerToDb(state: CareerState, keepBackup = false): Pr
 export async function loadCareerFromDb(id: string): Promise<CareerState | null> {
   const rec = await db.careers.get(id);
   if (!rec) return null;
-  return migrateCareerState(rec.state);
+  const migrated = migrateCareerState(rec.state);
+  if (migrated.schemaVersion !== rec.state.schemaVersion) {
+    // Keep the pre-migration save as an automatic backup before overwriting
+    await db.careers.put({
+      ...rec,
+      state: migrated,
+      meta: extractCareerMeta(migrated),
+      backupState: rec.backupState ?? rec.state,
+    });
+  }
+  return migrated;
 }
 
 export async function deleteCareerFromDb(id: string): Promise<void> {

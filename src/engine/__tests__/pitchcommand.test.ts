@@ -1,12 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateInitialCareer } from '../worldGenerator';
-import { simulateMatch } from '../matchEngine';
-import { computeStandings, checkSquadRegistration } from '../competitionEngine';
-import { advanceWeek, applyMatchResultToCareer, applyOptionFilePatch, resolveNewsChoice } from '../careerEngine';
-import { evaluateClubTransferOffer, evaluateAgentContractOffer, finalizeTransfer } from '../transferEngine';
+import { simulateMatch, computeTeamStatsFromEvents } from '../matchEngine';
+import { computeStandings, checkSquadRegistration, isKnockoutFixture } from '../competitionEngine';
+import {
+  advanceWeek,
+  applyMatchResultToCareer,
+  applyOptionFilePatch,
+  endOfSeasonRollover,
+  ensurePromotionPlayoffFixtures,
+  getFixtureWinnerClubId,
+  resolveNewsChoice,
+  simulateInternationalFixture,
+  hostCommunityEvent,
+  renewStaffContract,
+  processPhase4Weekly,
+} from '../careerEngine';
+import { evaluateClubTransferOffer, evaluateAgentContractOffer, finalizeTransfer, processAiTransferActivity, resolveLoanOption, createScoutingAssignment, processScoutingAssignments } from '../transferEngine';
 import { OptionFileSchema, computeChecksum } from '../schemas';
-import { calculateFfpStatus, reallocateBudget, recordTransaction, processWeeklyClubFinances } from '../financeEngine';
+import { calculateFfpStatus, reallocateBudget, recordTransaction, processWeeklyClubFinances, processWeeklyFinancialSanctions } from '../financeEngine';
 import {
   applyContractRenewal,
   calculateAnnualWage,
@@ -19,9 +31,9 @@ import {
   processWeeklyContractsAndAlerts,
 } from '../contractEngine';
 import { migrateCareerState } from '../../db/database';
-import { runYouthIntake } from '../trainingEngine';
+import { regenerateWorldPlayers, runYouthIntake } from '../trainingEngine';
 import { SeededRng } from '../prng';
-import type { TransferOffer } from '../types';
+import type { TacticPreset, TransferOffer } from '../types';
 
 function makeTestCareer() {
   return generateInitialCareer({
@@ -160,6 +172,61 @@ test('two-stage transfer negotiation and finance ledger stay balanced', () => {
   assert.equal(userClub.balance, balanceBefore - offer.fee - offer.signingOnFee - offer.agentFee);
 });
 
+test('phase 3 exchange offers move both players between clubs', () => {
+  const career = makeTestCareer();
+  const userClub = career.clubs.find((c) => c.id === career.userClubId)!;
+  const target = career.players.find((p) => p.clubId !== userClub.id && p.clubId !== null)!;
+  const sellingClub = career.clubs.find((c) => c.id === target.clubId)!;
+  const exchangePlayer = career.players.find((p) => p.clubId === userClub.id && !p.isYouth)!;
+  const offer: TransferOffer = {
+    id: 'test-exchange-1',
+    playerId: target.id,
+    playerName: target.name,
+    fromClubId: sellingClub.id,
+    fromClubName: sellingClub.name,
+    toClubId: userClub.id,
+    toClubName: userClub.name,
+    type: 'exchange',
+    fee: 0,
+    installments: 0,
+    addOns: 0,
+    sellOnPct: 0,
+    buyBackFee: 0,
+    exchangePlayerId: exchangePlayer.id,
+    wage: target.contract.wage,
+    contractYears: 3,
+    signingOnFee: 0,
+    agentFee: 0,
+    releaseClause: target.marketValue * 2,
+    rolePromise: 'regular',
+    status: 'accepted',
+    stageNotes: '',
+    createdDate: career.currentDate,
+    updatedDate: career.currentDate,
+    direction: 'incoming',
+  };
+  assert.equal(finalizeTransfer(career, offer), true);
+  assert.equal(target.clubId, userClub.id);
+  assert.equal(exchangePlayer.clubId, sellingClub.id);
+});
+
+test('phase 3 loan option can be exercised or returned', () => {
+  const career = makeTestCareer();
+  const userClub = career.clubs.find((c) => c.id === career.userClubId)!;
+  const player = career.players.find((p) => p.clubId !== userClub.id && p.clubId !== null)!;
+  const parentClub = career.clubs.find((c) => c.id === player.clubId)!;
+  player.isOnLoan = true;
+  player.parentClubId = parentClub.id;
+  player.clubId = userClub.id;
+  player.loanOptionFee = 2_000_000;
+  const balanceBefore = userClub.balance;
+  const result = resolveLoanOption(career, player.id, true);
+  assert.equal(result.ok, true);
+  assert.equal(player.isOnLoan, false);
+  assert.equal(player.clubId, userClub.id);
+  assert.equal(balanceBefore - userClub.balance, 2_000_000);
+});
+
 test('finance budget reallocation and FFP check', () => {
   const career = makeTestCareer();
   const club = career.clubs.find((c) => c.id === career.userClubId)!;
@@ -168,6 +235,39 @@ test('finance budget reallocation and FFP check', () => {
   assert.equal(club.transferBudget, prevTransfer - 520_000);
   const ffp = calculateFfpStatus(club, career.players);
   assert.ok(ffp.annualRevenue > 0);
+});
+
+test('phase 4 staff renewal and community events update club state and ledger', () => {
+  const career = makeTestCareer();
+  const club = career.clubs.find((c) => c.id === career.userClubId)!;
+  const member = career.staff.find((s) => s.clubId === club.id)!;
+  const ledgerBefore = career.financeLedger.length;
+  const staffWage = member.wage;
+
+  const renewed = renewStaffContract(career, member.id, staffWage + 1000, 2);
+  assert.equal(renewed.ok, true);
+  assert.equal(member.wage, staffWage + 1000);
+  assert.ok(member.contractEnd > career.currentDate);
+
+  const moodBefore = club.supporterMood;
+  const community = hostCommunityEvent(career, 'charity');
+  assert.equal(community.ok, true);
+  assert.ok(club.supporterMood > moodBefore);
+  assert.ok(career.financeLedger.length >= ledgerBefore + 2);
+});
+
+test('phase 4 weekly loop expires staff and applies delegated press decisions', () => {
+  const career = makeTestCareer();
+  const club = career.clubs.find((c) => c.id === career.userClubId)!;
+  const member = career.staff.find((s) => s.clubId === club.id)!;
+  member.contractEnd = '2026-07-01';
+  club.delegation.delegatePress = true;
+
+  const highlights = processPhase4Weekly(career, new SeededRng(27));
+  assert.equal(member.clubId, null);
+  assert.ok(highlights.some((h) => h.includes(member.name)));
+  const resolvedPress = career.news.find((n) => n.category === 'media' && n.resolved);
+  assert.ok(resolvedPress);
 });
 
 test('youth intake creates prospects and news choice modifies club state', () => {
@@ -506,6 +606,111 @@ test('weekly payroll, match bonuses, loyalty bonuses, and contract alerts integr
   assert.equal(club.balance, balBeforeLoyalty - loyaltyPaid);
 });
 
+test('generated careers start at schemaVersion 3 and migration keeps v3 idempotent', () => {
+  const career = makeTestCareer();
+  assert.equal(career.schemaVersion, 3);
+  const migrated = migrateCareerState(career);
+  assert.equal(migrated.schemaVersion, 3);
+});
+
+test('finalizeTransfer enforces balance, window, embargo, registration limits, and release clause', () => {
+  const career = makeTestCareer();
+  const userClub = career.clubs.find((c) => c.id === career.userClubId)!;
+  const target = career.players.find((p) => p.clubId && p.clubId !== userClub.id && !p.isYouth)!;
+  const sellingClub = career.clubs.find((c) => c.id === target.clubId)!;
+
+  const makeOffer = (id: string, fee: number): TransferOffer => ({
+    id,
+    playerId: target.id,
+    playerName: target.name,
+    fromClubId: sellingClub.id,
+    fromClubName: sellingClub.name,
+    toClubId: userClub.id,
+    toClubName: userClub.name,
+    type: 'permanent',
+    fee,
+    installments: 0,
+    addOns: 0,
+    sellOnPct: 0,
+    buyBackFee: 0,
+    wage: Math.round(target.contract.wage * 1.5),
+    contractYears: 3,
+    signingOnFee: 0,
+    agentFee: 0,
+    releaseClause: 0,
+    rolePromise: 'regular',
+    status: 'accepted',
+    stageNotes: '',
+    createdDate: career.currentDate,
+    updatedDate: career.currentDate,
+    direction: 'incoming',
+  });
+  const offer = makeOffer('val-tr-1', 200_000);
+  const originalDate = career.currentDate;
+  const originalBalance = userClub.balance;
+
+  // Balance must fully cover the upfront cost (no negative-balance tolerance)
+  userClub.balance = 199_999;
+  assert.equal(finalizeTransfer(career, offer), false, 'insufficient balance must reject');
+  userClub.balance = originalBalance;
+
+  // Outside the league transfer window
+  career.currentDate = '2026-09-15';
+  assert.equal(finalizeTransfer(career, offer), false, 'closed transfer window must reject');
+  career.currentDate = originalDate;
+
+  // Transfer embargo
+  userClub.transferEmbargoUntil = '2026-12-31';
+  assert.equal(finalizeTransfer(career, offer), false, 'embargoed club must reject');
+  delete userClub.transferEmbargoUntil;
+
+  // Squad registration cap (25 registered players)
+  const fillers = career.players.filter((p) => p.id !== target.id).slice(0, 25);
+  const previous = fillers.map((p) => ({ id: p.id, clubId: p.clubId, isRegistered: p.isRegistered }));
+  for (const p of fillers) {
+    p.clubId = userClub.id;
+    p.isRegistered = true;
+  }
+  assert.equal(finalizeTransfer(career, offer), false, 'squad over 25 registered must reject');
+  for (const prev of previous) {
+    const p = career.players.find((x) => x.id === prev.id)!;
+    p.clubId = prev.clubId;
+    p.isRegistered = prev.isRegistered;
+  }
+
+  // Valid transfer still succeeds after rejected attempts
+  assert.equal(finalizeTransfer(career, offer), true);
+
+  // Release clause overrides a below-asking-price fee
+  const releaseTarget = career.players.find((p) => p.clubId && p.clubId !== userClub.id && p.contract.releaseClause > 0)!;
+  const releaseSeller = career.clubs.find((c) => c.id === releaseTarget.clubId)!;
+  releaseTarget.askingPrice = releaseTarget.contract.releaseClause * 10;
+  const releaseOffer = { ...makeOffer('rel-tr-1', releaseTarget.contract.releaseClause), playerId: releaseTarget.id, fromClubId: releaseSeller.id, fromClubName: releaseSeller.name };
+  const releaseEval = evaluateClubTransferOffer(releaseOffer, releaseTarget, releaseSeller, career.currentDate);
+  assert.equal(releaseEval.status, 'agent_stage');
+  assert.ok(releaseEval.note.includes('Klausul pelepasan'));
+});
+
+test('AI transfer activity recruits by positional need and records balanced ledgers', () => {
+  const career = makeTestCareer();
+  career.currentDate = '2026-07-04';
+  const historyBefore = career.transferHistory.length;
+
+  for (let i = 0; i < 40 && career.transferHistory.length === historyBefore; i++) {
+    processAiTransferActivity(career, new SeededRng(100 + i));
+  }
+
+  assert.ok(career.transferHistory.length > historyBefore, 'expected at least one AI transfer to complete');
+  const tx = career.transferHistory[0];
+  assert.notEqual(tx.toClubId, career.userClubId, 'AI buyer must not be user club');
+  assert.notEqual(tx.fromClubId, career.userClubId, 'AI buyer must not sign user players');
+  const buyer = career.clubs.find((c) => c.id === tx.toClubId)!;
+  assert.ok(
+    career.financeLedger.some((t) => t.clubId === buyer.id && t.category === 'transfer_in' && t.amount < 0),
+    'AI buyer ledger must record the transfer fee'
+  );
+});
+
 test('migrateCareerState v3 safely backfills assistBonus and negotiationStatus on older saves', () => {
   const career = makeTestCareer();
   career.schemaVersion = 2;
@@ -517,6 +722,396 @@ test('migrateCareerState v3 safely backfills assistBonus and negotiationStatus o
   assert.equal(migrated.schemaVersion, 3);
   assert.equal(typeof migrated.players[0].contract.assistBonus, 'number');
   assert.equal(migrated.players[0].contract.negotiationStatus, 'idle');
+});
+
+function playAllFixturesOfType(career: ReturnType<typeof makeTestCareer>, type: 'domestic_cup' | 'continental') {
+  let guard = 0;
+  while (guard++ < 12) {
+    const pending = career.fixtures.filter((f) => f.competitionType === type && !f.played);
+    if (pending.length === 0) break;
+    for (const fx of pending) {
+      const home = career.clubs.find((c) => c.id === fx.homeClubId)!;
+      const away = career.clubs.find((c) => c.id === fx.awayClubId)!;
+      const out = simulateMatch({
+        fixture: fx,
+        homeClub: home,
+        awayClub: away,
+        homePlayers: career.players.filter((p) => p.clubId === home.id),
+        awayPlayers: career.players.filter((p) => p.clubId === away.id),
+        knockout: isKnockoutFixture(fx),
+      });
+      applyMatchResultToCareer(career, fx, out);
+    }
+  }
+}
+
+test('domestic cup and continental brackets progress to a champion with prize ledger', () => {
+  const career = makeTestCareer();
+  playAllFixturesOfType(career, 'domestic_cup');
+
+  const cupFinal = career.fixtures.find((f) => f.competitionType === 'domestic_cup' && f.roundName === 'Final' && f.played);
+  assert.ok(cupFinal, 'domestic cup final should be played');
+  const cupWinner = career.clubs.find((c) => c.id === getFixtureWinnerClubId(cupFinal!))!;
+  assert.ok(cupWinner.trophies.length > 0, 'cup winner gets a trophy');
+
+  assert.ok(career.fixtures.some((f) => f.competitionType === 'continental' && f.roundName?.startsWith('Fase Grup')));
+  playAllFixturesOfType(career, 'continental');
+  assert.ok(career.fixtures.some((f) => f.competitionType === 'continental' && f.roundName === 'Perempat Final' && f.played));
+  assert.ok(career.fixtures.some((f) => f.competitionType === 'continental' && f.roundName === 'Final' && f.played));
+  const contWinner = career.clubs.find((c) => c.trophies.some((t) => t.competition.startsWith('Liga Kontinental')));
+  assert.ok(contWinner, 'continental champion should be crowned');
+});
+
+test('season rollover promotes/relegates clubs, archives movement, and schedules super cup, continental, and international fixtures', () => {
+  const career = makeTestCareer();
+  playAllFixturesOfType(career, 'domestic_cup');
+  const previousSeason = career.season;
+  const tier1Before = career.clubs.filter((c) => c.leagueId === 'lg-nus-1').map((c) => c.id);
+  const tier2Before = career.clubs.filter((c) => c.leagueId === 'lg-nus-2').map((c) => c.id);
+
+  endOfSeasonRollover(career, new SeededRng(2026));
+
+  assert.equal(career.season, previousSeason + 1);
+  const tier1After = career.clubs.filter((c) => c.leagueId === 'lg-nus-1');
+  const tier2After = career.clubs.filter((c) => c.leagueId === 'lg-nus-2');
+  assert.equal(tier1After.length, tier1Before.length, 'tier 1 size preserved');
+  assert.equal(tier2After.length, tier2Before.length, 'tier 2 size preserved');
+  assert.ok(tier1After.some((c) => tier2Before.includes(c.id)), 'at least one club promoted from tier 2');
+  assert.ok(tier2After.some((c) => tier1Before.includes(c.id)), 'at least one club relegated from tier 1');
+
+  const topArchive = career.seasonArchives.find((a) => a.season === previousSeason && a.leagueId === 'lg-nus-1')!;
+  const secondArchive = career.seasonArchives.find((a) => a.season === previousSeason && a.leagueId === 'lg-nus-2')!;
+  assert.ok(secondArchive.promoted.length >= 2, 'tier 2 archive records promoted clubs');
+  assert.ok(topArchive.relegated.length >= 2, 'tier 1 archive records relegated clubs');
+  const promotedClubs = career.clubs.filter((c) => secondArchive.promoted.includes(c.name));
+  assert.ok(promotedClubs.every((c) => c.leagueId === 'lg-nus-1'));
+
+  const newSeasonFixtures = career.fixtures.filter((f) => f.season === career.season);
+  assert.ok(newSeasonFixtures.some((f) => f.competitionType === 'super_cup'), 'super cup scheduled for new season');
+  assert.ok(newSeasonFixtures.some((f) => f.competitionType === 'continental'), 'continental fixtures scheduled');
+  assert.ok(newSeasonFixtures.some((f) => f.competitionType === 'international'), 'international fixtures scheduled');
+  assert.ok(newSeasonFixtures.some((f) => f.competitionType === 'league' && f.competitionId === 'lg-nus-1'));
+
+  const superCup = newSeasonFixtures.find((f) => f.competitionType === 'super_cup')!;
+  const home = career.clubs.find((c) => c.id === superCup.homeClubId)!;
+  const away = career.clubs.find((c) => c.id === superCup.awayClubId)!;
+  const out = simulateMatch({
+    fixture: superCup,
+    homeClub: home,
+    awayClub: away,
+    homePlayers: career.players.filter((p) => p.clubId === home.id),
+    awayPlayers: career.players.filter((p) => p.clubId === away.id),
+    knockout: true,
+  });
+  applyMatchResultToCareer(career, superCup, out);
+  assert.ok(career.fixtures.find((f) => f.id === superCup.id)?.played);
+  const superWinnerId = getFixtureWinnerClubId(career.fixtures.find((f) => f.id === superCup.id)!);
+  const superWinner = career.clubs.find((c) => c.id === superWinnerId)!;
+  assert.ok(superWinner.trophies.some((t) => t.competition.startsWith('Piala Super')));
+});
+
+test('promotion playoff winner is used for promotion when season rolls over', () => {
+  const career = makeTestCareer();
+  for (const fx of career.fixtures) {
+    if (fx.competitionType === 'league' && fx.competitionId === 'lg-nus-2') {
+      fx.played = true;
+      fx.homeScore = 0;
+      fx.awayScore = 0;
+    }
+  }
+  assert.equal(ensurePromotionPlayoffFixtures(career), true);
+  const playoffFixtures = career.fixtures.filter((f) => f.competitionType === 'promotion_playoff');
+  assert.ok(playoffFixtures.length >= 1);
+  const finalFx = playoffFixtures[playoffFixtures.length - 1];
+  const thirdPlaceClubId = finalFx.awayClubId;
+  finalFx.played = true;
+  finalFx.homeScore = 0;
+  finalFx.awayScore = 1;
+
+  endOfSeasonRollover(career, new SeededRng(99));
+  const archive = career.seasonArchives.find((a) => a.season === 2026 && a.leagueId === 'lg-nus-2')!;
+  const promotedClub = career.clubs.find((c) => c.id === thirdPlaceClubId)!;
+  assert.ok(archive.promoted.includes(promotedClub.name), 'playoff final winner must be listed among promoted clubs');
+  assert.equal(promotedClub.leagueId, 'lg-nus-1');
+});
+
+test('AI weekly finances share transaction pipeline with loans and sanctions impose embargo', () => {
+  const career = makeTestCareer();
+  const aiClub = career.clubs.find((c) => c.id !== career.userClubId && c.leagueId !== 'lg-nus-1' && c.loans.length > 0)
+    ?? career.clubs.find((c) => c.id !== career.userClubId && c.leagueId === 'lg-alb-1')!;
+  aiClub.loans = [{ id: 'loan-test', lender: 'Bank Uji', principal: 1_000_000, remaining: 1_000_000, interestRatePct: 5.2, weeklyPayment: 60_000, endDate: '2030-06-30' }];
+  const ledgerBefore = career.financeLedger.length;
+  const balanceBefore = aiClub.balance;
+  const remainingBefore = aiClub.loans[0].remaining;
+
+  processWeeklyClubFinances(aiClub, career.players, career.staff, career.currentDate, career.financeLedger, false);
+  assert.equal(career.financeLedger.length, ledgerBefore, 'AI weekly cashflow does not flood the shared user ledger');
+  assert.ok(aiClub.loans[0].remaining < remainingBefore, 'AI loan is repaid with interest');
+  assert.notEqual(aiClub.balance, balanceBefore);
+  assert.equal(aiClub.financialStatus, (() => {
+    const clone = { ...aiClub, balance: balanceBefore };
+    recordTransaction([], clone, career.currentDate, 'sponsor', 0, 'noop');
+    return clone.financialStatus;
+  })());
+
+  const userClub = career.clubs.find((c) => c.id === career.userClubId)!;
+  userClub.balance = -6_000_000;
+  const highlights = processWeeklyFinancialSanctions(career);
+  assert.ok(userClub.transferEmbargoUntil, 'insolvent club gets transfer embargo');
+  assert.ok(highlights.some((h) => h.includes('embargo')), 'user is warned about the sanction');
+  assert.ok(career.news.some((n) => n.title.includes('Krisis Keuangan')));
+});
+
+test('international fixtures simulate matches, update caps and Elo points, and rank teams', () => {
+  const career = makeTestCareer();
+  const intlFixtures = career.fixtures.filter((f) => f.competitionType === 'international');
+  assert.ok(intlFixtures.length > 0, 'initial career schedules international matches');
+  const fx = intlFixtures[0];
+  const homeTeam = career.nationalTeams.find((t) => t.id === fx.homeClubId)!;
+  const awayTeam = career.nationalTeams.find((t) => t.id === fx.awayClubId)!;
+  const homePlayer = career.players.find((p) => p.id === homeTeam.squadIds[0])!;
+  const capsBefore = homePlayer.intlCaps;
+  const pointsBefore = homeTeam.points;
+
+  simulateInternationalFixture(career, fx);
+  assert.equal(fx.played, true);
+  assert.equal(typeof fx.homeScore, 'number');
+  assert.ok(homePlayer.intlCaps >= capsBefore, 'top national player earns cap');
+  assert.notEqual(homeTeam.points, pointsBefore);
+  const ranks = career.nationalTeams.map((t) => t.fifaRanking).sort((a, b) => a - b);
+  assert.deepEqual(ranks, career.nationalTeams.map((_, i) => i + 1), 'rankings remain a dense sequence');
+});
+
+test('world regeneration refills thin squads and free agent pool with unique IDs', () => {
+  const career = makeTestCareer();
+  const club = career.clubs.find((c) => c.leagueId === 'lg-nus-1')!;
+  const removed = career.players.filter((p) => p.clubId === club.id).slice(0, 10);
+  const removedIds = new Set(removed.map((p) => p.id));
+  career.players = career.players.filter((p) => !removedIds.has(p.id));
+
+  const created = regenerateWorldPlayers(career, new SeededRng(555));
+  assert.ok(created > 0);
+  const squadSize = career.players.filter((p) => p.clubId === club.id && !p.retirementPlanned).length;
+  assert.ok(squadSize >= 20, 'club squad replenished to minimum size');
+  const freeAgents = career.players.filter((p) => p.clubId === null && !p.retirementPlanned).length;
+  assert.ok(freeAgents >= 36, 'free agent pool topped up');
+  const ids = career.players.map((p) => p.id);
+  assert.equal(new Set(ids).size, ids.length, 'player IDs stay unique after regeneration');
+});
+
+test('Option File league rule validation accepts transfer windows and rejects out-of-range rules', () => {
+  const invalid = OptionFileSchema.safeParse({
+    format: 'pitchcommand_option_file',
+    type: 'delta_patch',
+    name: 'Bad rules',
+    version: '1.0',
+    leagues: [{ canonicalId: 'lg-nus-1', transferWindowMonths: [13], ffpMaxWageToRevenueRatio: 5 }],
+  });
+  assert.equal(invalid.success, false);
+
+  const career = makeTestCareer();
+  const valid = OptionFileSchema.safeParse({
+    format: 'pitchcommand_option_file',
+    type: 'delta_patch',
+    name: 'Rule Patch',
+    version: '1.0',
+    leagues: [
+      {
+        canonicalId: 'lg-nus-1',
+        playoffSlots: 3,
+        continentalSlots: 4,
+        transferWindowMonths: [1, 7],
+        tieBreakers: ['goalDiff', 'goalsFor'],
+        ffpMaxWageToRevenueRatio: 0.65,
+      },
+    ],
+  });
+  assert.equal(valid.success, true);
+  if (valid.success) {
+    const res = applyOptionFilePatch(career, {
+      id: 'p-rules',
+      name: valid.data.name,
+      type: valid.data.type,
+      version: valid.data.version,
+      author: valid.data.author,
+      description: valid.data.description,
+      priority: 1,
+      appliedAt: career.currentDate,
+      summary: 'rules test',
+      enabled: true,
+      changesCount: 0,
+      conflicts: [],
+      payload: valid.data,
+    });
+    assert.equal(res.applied, 1);
+    const league = career.leagues.find((l) => l.id === 'lg-nus-1')!;
+    assert.equal(league.rules.playoffSlots, 3);
+    assert.deepEqual(league.rules.transferWindowMonths, [1, 7]);
+    assert.equal(league.rules.ffpMaxWageToRevenueRatio, 0.65);
+  }
+});
+
+test('match report stats, timelines, and ratings are derived from the event log', () => {
+  const career = makeTestCareer();
+  const fx = career.fixtures.find((f) => f.competitionType === 'league' && f.competitionId === 'lg-nus-1')!;
+  const home = career.clubs.find((c) => c.id === fx.homeClubId)!;
+  const away = career.clubs.find((c) => c.id === fx.awayClubId)!;
+  const out = simulateMatch({
+    fixture: fx,
+    homeClub: home,
+    awayClub: away,
+    homePlayers: career.players.filter((p) => p.clubId === home.id),
+    awayPlayers: career.players.filter((p) => p.clubId === away.id),
+    generateKeyframes: true,
+  });
+
+  assert.deepEqual(out.report.homeStats, computeTeamStatsFromEvents(out.events, 'home', out.report.homeStats.possession));
+  assert.deepEqual(out.report.awayStats, computeTeamStatsFromEvents(out.events, 'away', out.report.awayStats.possession));
+  assert.equal(out.report.homeStats.possession + out.report.awayStats.possession, 100);
+
+  const homeGoals = out.events.filter((e) => e.team === 'home' && (e.type === 'goal' || e.type === 'penalty_scored')).length;
+  const awayGoals = out.events.filter((e) => e.team === 'away' && (e.type === 'goal' || e.type === 'penalty_scored')).length;
+  assert.equal(out.homeScore, homeGoals);
+  assert.equal(out.awayScore, awayGoals);
+  assert.equal(out.report.playerRatings.filter((r) => r.team === 'home').reduce((s, r) => s + r.goals, 0), out.homeScore);
+  assert.equal(out.report.playerRatings.filter((r) => r.team === 'away').reduce((s, r) => s + r.goals, 0), out.awayScore);
+
+  const poss = out.report.possessionTimeline;
+  assert.ok(poss && poss.length >= 2);
+  assert.equal(poss[poss.length - 1].home, out.report.homeStats.possession);
+  for (const pt of poss) assert.ok(pt.home >= 0 && pt.home <= 100);
+
+  assert.ok(out.report.xgTimeline.length >= 2);
+  const lastXg = out.report.xgTimeline[out.report.xgTimeline.length - 1];
+  assert.ok(Math.abs(lastXg.homeXg - out.report.homeStats.xg) <= 0.02);
+  assert.ok(Math.abs(lastXg.awayXg - out.report.awayStats.xg) <= 0.02);
+
+  const best = out.report.playerRatings.slice().sort((a, b) => b.rating - a.rating || b.goals - a.goals)[0];
+  assert.equal(out.report.motmPlayerId, best.playerId);
+  for (const r of out.report.playerRatings) {
+    assert.ok(r.minutes > 0 && r.minutes <= 90);
+    assert.ok(r.rating >= 4.5 && r.rating <= 10);
+  }
+
+  const types = new Set(out.events.map((e) => e.type));
+  for (const required of ['kickoff', 'halftime', 'fulltime', 'stoppage_time']) {
+    assert.ok(types.has(required as never), `event log should contain ${required}`);
+  }
+  for (let i = 1; i < out.events.length; i++) {
+    assert.ok(out.events[i].minute >= out.events[i - 1].minute, 'event log must be chronological');
+  }
+});
+
+test('Instant Result and 2D Live share identical events, report, and keyframe metadata', () => {
+  const career = makeTestCareer();
+  const fx = career.fixtures.find((f) => f.competitionType === 'league' && f.competitionId === 'lg-nus-1')!;
+  const home = career.clubs.find((c) => c.id === fx.homeClubId)!;
+  const away = career.clubs.find((c) => c.id === fx.awayClubId)!;
+  const common = {
+    fixture: fx,
+    homeClub: home,
+    awayClub: away,
+    homePlayers: career.players.filter((p) => p.clubId === home.id),
+    awayPlayers: career.players.filter((p) => p.clubId === away.id),
+  };
+  const live = simulateMatch({ ...common, generateKeyframes: true });
+  const instant = simulateMatch({ ...common, generateKeyframes: false });
+
+  assert.deepEqual(live.events, instant.events);
+  assert.deepEqual(live.report, instant.report);
+  assert.equal(live.homeScore, instant.homeScore);
+  assert.equal(live.awayScore, instant.awayScore);
+  assert.equal(instant.keyframes.length, 0);
+  assert.ok(live.keyframes.length > 50);
+  assert.ok(live.keyframes.some((k) => k.eventType && k.actorId));
+  for (const kf of live.keyframes) {
+    assert.ok(kf.minute >= 1 && kf.minute <= 120);
+    assert.ok(kf.ballX >= 2 && kf.ballX <= 98 && kf.ballY >= 3 && kf.ballY <= 97);
+    assert.ok(kf.home.length > 0 && kf.away.length > 0);
+  }
+});
+
+test('tactical instructions measurably influence match events and VAR respects the fixture flag', () => {
+  const career = makeTestCareer();
+  const userId = career.userClubId;
+  const baseTac = career.tactics.find((t) => t.id === career.activeTacticId)!;
+  const fixtures = career.fixtures
+    .filter((f) => f.competitionType === 'league' && f.competitionId === 'lg-nus-1' && (f.homeClubId === userId || f.awayClubId === userId))
+    .slice(0, 10);
+
+  const aggregate = (mutate: (t: TacticPreset) => void) => {
+    let passes = 0;
+    let defensiveActions = 0;
+    let fouls = 0;
+    const types = new Set<string>();
+    for (const fx of fixtures) {
+      const home = career.clubs.find((c) => c.id === fx.homeClubId)!;
+      const away = career.clubs.find((c) => c.id === fx.awayClubId)!;
+      const tac = JSON.parse(JSON.stringify(baseTac)) as TacticPreset;
+      mutate(tac);
+      const out = simulateMatch({
+        fixture: fx,
+        homeClub: home,
+        awayClub: away,
+        homePlayers: career.players.filter((p) => p.clubId === home.id),
+        awayPlayers: career.players.filter((p) => p.clubId === away.id),
+        homeTactic: home.id === userId ? tac : undefined,
+        awayTactic: away.id === userId ? tac : undefined,
+        generateKeyframes: false,
+      });
+      const st = fx.homeClubId === userId ? out.report.homeStats : out.report.awayStats;
+      passes += st.passes;
+      defensiveActions += st.tackles + st.interceptions + st.fouls;
+      fouls += st.fouls;
+      for (const e of out.events) types.add(e.type);
+    }
+    return { passes, defensiveActions, fouls, types };
+  };
+
+  const lowPress = aggregate((t) => {
+    t.instructions.pressingIntensity = 1;
+    t.instructions.counterPress = false;
+  });
+  const highPress = aggregate((t) => {
+    t.instructions.pressingIntensity = 5;
+    t.instructions.counterPress = true;
+  });
+  assert.ok(highPress.defensiveActions > lowPress.defensiveActions, 'high pressing should create more defensive actions');
+  assert.ok(highPress.fouls > lowPress.fouls, 'high pressing should concede more fouls');
+
+  const direct = aggregate((t) => {
+    t.instructions.passingDirectness = 5;
+  });
+  const shortPassing = aggregate((t) => {
+    t.instructions.passingDirectness = 1;
+  });
+  assert.ok(direct.passes < shortPassing.passes, 'direct football should attempt fewer passes');
+
+  const variety = aggregate(() => {});
+  for (const required of [
+    'kickoff', 'pass', 'through_ball', 'cross', 'dribble', 'tackle', 'interception', 'duel', 'foul',
+    'advantage', 'free_kick', 'throw_in', 'goal_kick', 'corner', 'offside', 'shot_saved',
+    'shot_missed', 'shot_blocked', 'rebound', 'clearance', 'yellow_card', 'substitution',
+    'injury', 'stoppage_time', 'halftime', 'fulltime',
+  ]) {
+    assert.ok(variety.types.has(required), `aggregate event log should include ${required}`);
+  }
+  assert.ok(variety.types.has('goal') || variety.types.has('penalty_scored'));
+
+  for (const fx of fixtures) {
+    const home = career.clubs.find((c) => c.id === fx.homeClubId)!;
+    const away = career.clubs.find((c) => c.id === fx.awayClubId)!;
+    const out = simulateMatch({
+      fixture: { ...fx, varEnabled: false },
+      homeClub: home,
+      awayClub: away,
+      homePlayers: career.players.filter((p) => p.clubId === home.id),
+      awayPlayers: career.players.filter((p) => p.clubId === away.id),
+      generateKeyframes: false,
+    });
+    assert.equal(out.events.filter((e) => e.type === 'var_review').length, 0);
+    assert.equal(out.report.varDecisions, 0);
+  }
 });
 
 

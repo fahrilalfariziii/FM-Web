@@ -365,7 +365,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Main Column */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Topbar */}
-        <header className="sticky top-0 z-20 h-14 px-3 sm:px-6 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#111720]/95 flex items-center justify-between gap-2 sm:gap-4">
+        <header className="sticky top-0 z-20 h-14 px-3 sm:px-6 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#111720]/95 flex items-center justify-between gap-2 sm:gap-4" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
           {/* Left: Club Identity + Season/Date/Week */}
           <div className="flex items-center gap-2.5 sm:gap-4 min-w-0">
             <button
@@ -496,14 +496,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         )}
 
         {/* Scrollable Workspace */}
-        <main className="flex-1 p-4 sm:p-6 pb-20 lg:pb-8 max-w-[1440px] w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-8 max-w-[1440px] w-full mx-auto">
           {children}
         </main>
 
         {/* Mobile Bottom Navigation (exactly 5 items, hidden on desktop) */}
         <nav
           aria-label="Navigasi bawah mobile"
-          className="lg:hidden fixed bottom-0 left-0 right-0 z-30 h-14 bg-white dark:bg-[#111720] border-t border-slate-200 dark:border-slate-800 grid grid-cols-5"
+          className="lg:hidden fixed bottom-0 left-0 right-0 z-30 h-[calc(64px+env(safe-area-inset-bottom))] pb-[env(safe-area-inset-bottom)] bg-white dark:bg-[#111720] border-t border-slate-200 dark:border-slate-800 grid grid-cols-5"
         >
           {MOBILE_BOTTOM_NAV_ITEMS.map((item) => {
             const Icon = item.icon;

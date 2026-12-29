@@ -1,6 +1,7 @@
 import { SeededRng, clamp } from './prng';
 import { generatePlayer } from './worldGenerator';
 import { addDays } from '../utils/format';
+import { recordTransaction } from './financeEngine';
 import type { CareerState, Player, PlayerAttributes, PositionCode } from './types';
 
 const FOCUS_ATTR_MAP: Record<Player['trainingFocus'], Array<keyof PlayerAttributes>> = {
@@ -81,7 +82,21 @@ export function processWeeklyTraining(state: CareerState, rng: SeededRng): strin
       if (agePotentialFactor > 0 && room > 0 && rng.chance(clamp(0.14 * agePotentialFactor * intensityMult * coachMult, 0.03, 0.42))) {
         p.currentAbility = Math.min(p.potentialAbility, p.currentAbility + 1);
         const focusAttrs = FOCUS_ATTR_MAP[p.trainingFocus];
-        const attrKey = rng.pick(focusAttrs);
+        const roleAttrBonus: Partial<Record<string, Array<keyof PlayerAttributes>>> = {
+          GK_TRAD: ['reflexes', 'handling', 'diving'],
+          SK: ['reflexes', 'commandArea', 'oneOnOnes'],
+          CD: ['tackling', 'marking', 'heading'],
+          FB: ['pace', 'crossing', 'stamina'],
+          WB: ['pace', 'crossing', 'stamina'],
+          DM_HOLD: ['tackling', 'positioning', 'decisions'],
+          DLP: ['passing', 'vision', 'composure'],
+          CM_SUP: ['passing', 'workRate', 'stamina'],
+          AP: ['vision', 'passing', 'composure'],
+          W: ['pace', 'crossing', 'dribbling'],
+          AF: ['finishing', 'composure', 'offTheBall'],
+        };
+        const roleAttrs = p.trainingRoleTarget ? roleAttrBonus[p.trainingRoleTarget] : undefined;
+        const attrKey = rng.pick(roleAttrs?.length ? roleAttrs : focusAttrs);
         p.attributes[attrKey] = Math.min(20, p.attributes[attrKey] + 1);
         p.marketValue = Math.round(p.marketValue * 1.035);
         improvedCount++;
@@ -115,6 +130,16 @@ export function processWeeklyTraining(state: CareerState, rng: SeededRng): strin
           morale: p.morale,
         });
         if (p.devHistory.length > 24) p.devHistory.shift();
+      }
+    } else if (p.clubId) {
+      // Lightweight AI squad development and decline
+      const ageFactor = p.age <= 20 ? 1.45 : p.age <= 23 ? 1.15 : p.age <= 26 ? 0.65 : p.age <= 29 ? 0.2 : -0.35;
+      if (ageFactor > 0 && p.currentAbility < p.potentialAbility && rng.chance(clamp(0.035 * ageFactor, 0.01, 0.12))) {
+        p.currentAbility = Math.min(p.potentialAbility, p.currentAbility + 1);
+        p.marketValue = Math.round(p.marketValue * 1.02);
+      } else if (p.age >= 31 && rng.chance(0.04)) {
+        p.currentAbility = Math.max(55, p.currentAbility - 1);
+        p.marketValue = Math.round(p.marketValue * 0.97);
       }
     }
   }
@@ -256,7 +281,54 @@ export function processPlayerAgingAndRetirements(state: CareerState, rng: Seeded
     // Return expired loans back to parent club
     if (p.isOnLoan && p.parentClubId && p.loanEndDate && p.loanEndDate <= state.currentDate) {
       const parentExists = state.clubs.some((c) => c.id === p.parentClubId);
-      if (parentExists) {
+      const parentClubId = p.parentClubId;
+      if (p.loanObligation && parentExists) {
+        const buyingClub = state.clubs.find((c) => c.id === p.clubId);
+        const purchaseFee = p.loanOptionFee ?? p.marketValue;
+        if (buyingClub && buyingClub.balance >= purchaseFee) {
+          buyingClub.transferBudget = Math.max(0, buyingClub.transferBudget - purchaseFee);
+          p.isOnLoan = false;
+          p.parentClubId = null;
+          p.loanEndDate = undefined;
+          p.loanOptionFee = undefined;
+          p.loanObligation = false;
+          p.contract = {
+            ...p.contract,
+            startDate: state.currentDate,
+            endDate: addDays(state.currentDate, 365 * 3),
+          };
+          recordTransaction(state.financeLedger, buyingClub, state.currentDate, 'transfer_in', -purchaseFee, `Pembelian wajib pinjaman ${p.name}`);
+          if (parentExists) {
+            const parentClub = state.clubs.find((c) => c.id === parentClubId);
+            if (parentClub) recordTransaction(state.financeLedger, parentClub, state.currentDate, 'transfer_out', purchaseFee, `Penjualan wajib ${p.name}`);
+          }
+          state.news.unshift({
+            id: `news-loan-obligation-${p.id}-${state.season}`,
+            date: state.currentDate,
+            category: 'transfer',
+            urgency: 'urgent',
+            title: `${p.name} Resmi Dibeli Secara Wajib`,
+            body: `${buyingClub.name} menyelesaikan kewajiban pembelian senilai ${purchaseFee.toLocaleString('en-US')} untuk ${p.name}.`,
+            sender: 'Bursa Transfer',
+            read: false,
+            relatedPlayerId: p.id,
+            relatedClubId: buyingClub.id,
+          });
+          continue;
+        }
+        state.news.unshift({
+          id: `news-loan-obligation-fail-${p.id}-${state.season}`,
+          date: state.currentDate,
+          category: 'board',
+          urgency: 'urgent',
+          title: `Pembelian Wajib ${p.name} Gagal`,
+          body: `${buyingClub?.name ?? 'Klub peminjam'} tidak memiliki dana untuk menyelesaikan klausul wajib beli. Pemain dikembalikan ke klub induk.`,
+          sender: 'Direktur Olahraga',
+          read: false,
+          relatedPlayerId: p.id,
+        });
+        p.clubId = p.parentClubId;
+      } else if (parentExists) {
         p.clubId = p.parentClubId;
       }
       p.isOnLoan = false;
@@ -307,4 +379,44 @@ export function processPlayerAgingAndRetirements(state: CareerState, rng: Seeded
       }
     }
   }
+}
+
+/** Replenishes squads and the free-agent pool each season so the world stays populated. */
+export function regenerateWorldPlayers(state: CareerState, rng: SeededRng): number {
+  const positions: PositionCode[] = ['GK', 'CB', 'LB', 'RB', 'DM', 'CM', 'AM', 'LW', 'RW', 'ST'];
+  const maxExistingIndex = state.players.reduce((max, p) => {
+    const n = parseInt(p.canonicalId.replace(/[^0-9]/g, ''), 10);
+    return Number.isFinite(n) && n > max ? n : max;
+  }, 0);
+  let nextIndex = maxExistingIndex + 1;
+  let created = 0;
+
+  for (const club of state.clubs) {
+    let squad = state.players.filter((p) => p.clubId === club.id && !p.retirementPlanned);
+    let guard = 0;
+    while (squad.length < 20 && guard < 8) {
+      guard++;
+      const gkCount = squad.filter((p) => p.primaryPosition === 'GK').length;
+      const pos: PositionCode = gkCount < 2 ? 'GK' : rng.pick(positions.filter((x) => x !== 'GK'));
+      const targetCa = clamp(Math.round(club.reputation / 70) + 35, 58, 152);
+      const p = generatePlayer(rng, nextIndex++, club.id, club.country, pos, targetCa, state.currentDate, true, 30 + guard);
+      p.scoutKnowledge = club.id === state.userClubId ? 80 : 20;
+      state.players.push(p);
+      squad = [...squad, p];
+      created++;
+    }
+  }
+
+  let freeAgents = state.players.filter((p) => p.clubId === null && !p.retirementPlanned).length;
+  let guard = 0;
+  while (freeAgents < 36 && guard < 12) {
+    guard++;
+    const country = rng.pick(Object.keys(state.nationalTeams).length > 0 ? state.nationalTeams.map((t) => t.name.replace('Timnas ', '')) : ['Nusantara']);
+    const pos = rng.pick(positions);
+    const p = generatePlayer(rng, nextIndex++, null, country, pos, rng.int(84, 140), state.currentDate, false, 0);
+    state.players.push(p);
+    freeAgents++;
+    created++;
+  }
+  return created;
 }

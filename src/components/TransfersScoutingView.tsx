@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Search, Star, Send } from 'lucide-react';
 import { useGameStore } from '../store/useGameStore';
-import { formatDate, formatMoney, formatScoutedCa, positionToGroup } from '../utils/format';
+import { formatDate, formatMoney, formatScoutedCa, overallFromCa, positionToGroup } from '../utils/format';
 import type { Player, PositionGroup, TransferType } from '../engine/types';
 
 export function TransfersScoutingView() {
@@ -58,6 +58,11 @@ export function TransfersScoutingView() {
   const [bidFee, setBidFee] = useState(0);
   const [bidWage, setBidWage] = useState(0);
   const [bidRole, setBidRole] = useState<Player['squadRole']>('regular');
+  const [bidInstallments, setBidInstallments] = useState(0);
+  const [bidAddOns, setBidAddOns] = useState(0);
+  const [bidSellOnPct, setBidSellOnPct] = useState(0);
+  const [bidBuyBackFee, setBidBuyBackFee] = useState(0);
+  const [exchangePlayerId, setExchangePlayerId] = useState('');
 
   const userClub = career?.clubs.find((c) => c.id === career.userClubId);
   const clubScouts = career?.staff.filter((s) => s.clubId === career.userClubId && (s.role === 'scout' || s.role === 'chief_scout')) ?? [];
@@ -85,7 +90,8 @@ export function TransfersScoutingView() {
   const pagedResults = searchResults.slice(page * pageSize, (page + 1) * pageSize);
   const totalPages = Math.max(1, Math.ceil(searchResults.length / pageSize));
   const currentMonth = parseInt(career.currentDate.slice(5, 7), 10);
-  const isWindowOpen = [1, 6, 7, 8].includes(currentMonth);
+  const userLeague = career.leagues.find((l) => l.id === career.userLeagueId);
+  const isWindowOpen = (userLeague?.rules.transferWindowMonths ?? [1, 6, 7, 8]).includes(currentMonth);
 
   const openBidModal = (p: Player) => {
     setBidPlayer(p);
@@ -93,6 +99,11 @@ export function TransfersScoutingView() {
     setBidFee(p.clubId ? Math.round(p.askingPrice) : 0);
     setBidWage(Math.round(p.contract.wage * 1.15));
     setBidRole('regular');
+    setBidInstallments(0);
+    setBidAddOns(0);
+    setBidSellOnPct(0);
+    setBidBuyBackFee(0);
+    setExchangePlayerId('');
   };
 
   const handleSubmitBid = () => {
@@ -107,10 +118,11 @@ export function TransfersScoutingView() {
       toClubName: userClub.name,
       type: bidType,
       fee: bidType === 'free' || bidType === 'bosman' || bidType === 'loan' ? 0 : bidFee,
-      installments: 0,
-      addOns: 0,
-      sellOnPct: 0,
-      buyBackFee: 0,
+      installments: bidInstallments,
+      addOns: bidAddOns,
+      sellOnPct: bidSellOnPct,
+      buyBackFee: bidBuyBackFee,
+      exchangePlayerId: bidType === 'exchange' ? exchangePlayerId : undefined,
       wage: bidWage,
       contractYears: 3,
       signingOnFee: Math.round(bidWage * 4),
@@ -518,6 +530,7 @@ export function TransfersScoutingView() {
                   {bidPlayer.clubId ? (
                     <>
                       <option value="permanent">Transfer Permanen</option>
+                      <option value="exchange">Pertukaran Pemain</option>
                       <option value="loan">Pinjaman</option>
                       <option value="loan_option">Pinjaman + Opsi Beli</option>
                       <option value="loan_obligation">Pinjaman + Wajib Beli</option>
@@ -529,9 +542,51 @@ export function TransfersScoutingView() {
               </label>
               {bidType !== 'free' && bidType !== 'loan' && (
                 <label className="block space-y-1">
-                  <span className="text-slate-500">Biaya Transfer (€)</span>
+                  <span className="text-slate-500">{bidType === 'loan_option' ? 'Harga Opsi Beli (€)' : bidType === 'loan_obligation' ? 'Harga Wajib Beli (€)' : 'Biaya Transfer (€)'}</span>
                   <input type="number" value={bidFee} onChange={(e) => setBidFee(Number(e.target.value))} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent font-mono" />
                 </label>
+              )}
+              {bidType === 'exchange' && (
+                <label className="block space-y-1">
+                  <span className="text-slate-500">Pemain Penukar dari Skuad Anda</span>
+                  <select
+                    value={exchangePlayerId}
+                    onChange={(e) => setExchangePlayerId(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]"
+                  >
+                    <option value="">Pilih pemain</option>
+                    {career.players
+                      .filter((p) => p.clubId === userClub.id && !p.isYouth)
+                      .sort((a, b) => b.currentAbility - a.currentAbility)
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>{p.name} ({p.primaryPosition} · OVR {overallFromCa(p.currentAbility)})</option>
+                      ))}
+                  </select>
+                </label>
+              )}
+              {['permanent', 'exchange', 'loan_option', 'loan_obligation'].includes(bidType) && (
+                <div className="grid grid-cols-2 gap-2">
+                  {bidType === 'permanent' && (
+                    <>
+                      <label className="block space-y-1">
+                        <span className="text-slate-500">Cicilan (tahun)</span>
+                        <input type="number" min={0} max={5} value={bidInstallments} onChange={(e) => setBidInstallments(Number(e.target.value))} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent font-mono" />
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="text-slate-500">Add-on (€)</span>
+                        <input type="number" min={0} value={bidAddOns} onChange={(e) => setBidAddOns(Number(e.target.value))} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent font-mono" />
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="text-slate-500">Sell-on (%)</span>
+                        <input type="number" min={0} max={50} value={bidSellOnPct} onChange={(e) => setBidSellOnPct(Number(e.target.value))} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent font-mono" />
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="text-slate-500">Harga Buy-back (€)</span>
+                        <input type="number" min={0} value={bidBuyBackFee} onChange={(e) => setBidBuyBackFee(Number(e.target.value))} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent font-mono" />
+                      </label>
+                    </>
+                  )}
+                </div>
               )}
               <label className="block space-y-1">
                 <span className="text-slate-500">Rencana Gaji / Pekan (€)</span>

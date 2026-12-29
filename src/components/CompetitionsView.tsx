@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useGameStore } from '../store/useGameStore';
-import { computeStandings } from '../engine/competitionEngine';
+import { computeInternationalStandings, computeStandings } from '../engine/competitionEngine';
 import { formatDate } from '../utils/format';
+import type { MatchFixture } from '../engine/types';
 import { ClubCrest } from './ClubCrest';
 
 export function CompetitionsView() {
@@ -43,9 +44,33 @@ export function CompetitionsView() {
     });
   }, [career, league, fixtureFilter]);
 
-  const cupFixtures = useMemo(() => {
+  const cupGroups = useMemo(() => {
     if (!career) return [];
-    return career.fixtures.filter((f) => f.competitionType === 'domestic_cup' && f.season === career.season);
+    const knockoutTypes: MatchFixture['competitionType'][] = ['domestic_cup', 'super_cup', 'continental', 'promotion_playoff'];
+    const map = new Map<string, { key: string; type: MatchFixture['competitionType']; name: string; fixtures: MatchFixture[] }>();
+    for (const fx of career.fixtures) {
+      if (fx.season !== career.season || !knockoutTypes.includes(fx.competitionType)) continue;
+      const key = `${fx.competitionType}:${fx.competitionId}`;
+      if (!map.has(key)) map.set(key, { key, type: fx.competitionType, name: fx.competitionName, fixtures: [] });
+      map.get(key)!.fixtures.push(fx);
+    }
+    return Array.from(map.values()).map((g) => ({
+      ...g,
+      fixtures: g.fixtures.slice().sort((a, b) => a.date.localeCompare(b.date) || a.matchday - b.matchday),
+    }));
+  }, [career]);
+
+  const intlFixtures = useMemo(() => {
+    if (!career) return [];
+    return career.fixtures
+      .filter((f) => f.competitionType === 'international' && f.season === career.season)
+      .slice()
+      .sort((a, b) => a.date.localeCompare(b.date) || a.matchday - b.matchday);
+  }, [career]);
+
+  const intlStandings = useMemo(() => {
+    if (!career) return [];
+    return computeInternationalStandings(career.nationalTeams, career.fixtures, career.season);
   }, [career]);
 
   const topPlayers = useMemo(() => {
@@ -141,34 +166,42 @@ export function CompetitionsView() {
 
       {tab === 'cups' && (
         <div className="space-y-4">
-          <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 text-sm font-semibold">
-              Piala Domestik — Musim {career.season}
+          {cupGroups.length === 0 ? (
+            <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center text-xs text-slate-500">
+              Belum ada pertandingan piala, super cup, kontinental, atau playoff promosi yang dijadwalkan.
             </div>
-            {cupFixtures.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-500">Belum ada pertandingan piala domestik yang dijadwalkan.</div>
-            ) : (
-              <div className="divide-y divide-slate-100 dark:divide-slate-800/70 max-h-[52vh] overflow-y-auto">
-                {cupFixtures.map((fx) => (
-                  <div key={fx.id} className="px-4 py-3 flex items-center justify-between gap-3 text-xs">
-                    <div className="font-mono text-slate-500 w-24 shrink-0">{formatDate(fx.date, settings.language)}</div>
-                    <div className="flex-1 font-medium text-right truncate">{fx.homeName}</div>
-                    <div className="font-mono font-bold tabular-nums w-16 text-center shrink-0">
-                      {fx.played ? `${fx.homeScore} – ${fx.awayScore}` : 'vs'}
+          ) : (
+            cupGroups.map((group) => (
+              <div key={group.key} className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+                <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 text-sm font-semibold flex items-center justify-between gap-2">
+                  <span>{group.name}</span>
+                  <span className="text-[11px] text-slate-500 font-normal">
+                    {({ domestic_cup: 'Piala Domestik', super_cup: 'Piala Super', continental: 'Kontinental', promotion_playoff: 'Playoff Promosi' } as Record<string, string>)[group.type] ?? group.type}
+                  </span>
+                </div>
+                <div className="divide-y divide-slate-100 dark:divide-slate-800/70 max-h-[52vh] overflow-y-auto">
+                  {group.fixtures.map((fx) => (
+                    <div key={fx.id} className="px-4 py-3 flex items-center justify-between gap-3 text-xs">
+                      <div className="font-mono text-slate-500 w-24 shrink-0">{formatDate(fx.date, settings.language)}</div>
+                      <div className="text-[11px] text-slate-500 w-24 shrink-0 truncate">{fx.roundName ?? `MD ${fx.matchday}`}</div>
+                      <div className="flex-1 font-medium text-right truncate">{fx.homeName}</div>
+                      <div className="font-mono font-bold tabular-nums w-16 text-center shrink-0">
+                        {fx.played ? `${fx.homeScore} – ${fx.awayScore}` : 'vs'}
+                      </div>
+                      <div className="flex-1 font-medium truncate">{fx.awayName}</div>
+                      <button
+                        type="button"
+                        onClick={() => { setActiveFixtureId(fx.id); setActiveView('match'); }}
+                        className="text-emerald-600 dark:text-emerald-400 hover:underline shrink-0 cursor-pointer"
+                      >
+                        {fx.played ? 'Laporan' : 'Buka'}
+                      </button>
                     </div>
-                    <div className="flex-1 font-medium truncate">{fx.awayName}</div>
-                    <button
-                      type="button"
-                      onClick={() => { setActiveFixtureId(fx.id); setActiveView('match'); }}
-                      className="text-emerald-600 dark:text-emerald-400 hover:underline shrink-0 cursor-pointer"
-                    >
-                      {fx.played ? 'Laporan' : 'Buka'}
-                    </button>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
-            )}
-          </div>
+            ))
+          )}
         </div>
       )}
 
@@ -329,32 +362,88 @@ export function CompetitionsView() {
       )}
 
       {tab === 'international' && (
-        <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-          <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 text-sm font-semibold">Ranking Dunia & Tim Nasional</div>
-          <table className="w-full text-xs">
-            <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
-                <th className="py-2.5 pl-4 text-left">#</th>
-                <th className="py-2.5 px-2 text-left">Tim Nasional</th>
-                <th className="py-2.5 px-2 text-left">Konfederasi</th>
-                <th className="py-2.5 px-2 text-left">Manajer</th>
-                <th className="py-2.5 px-2 text-right">Skuad</th>
-                <th className="py-2.5 pr-4 text-right">Poin Ranking</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
-              {career.nationalTeams.map((nt) => (
-                <tr key={nt.id}>
-                  <td className="py-2.5 pl-4 font-mono">{nt.fifaRanking}</td>
-                  <td className="py-2.5 px-2 font-semibold">{nt.name}</td>
-                  <td className="py-2.5 px-2 text-slate-500">{nt.region}</td>
-                  <td className="py-2.5 px-2">{nt.managerName}</td>
-                  <td className="py-2.5 px-2 text-right font-mono">{nt.squadIds.length}</td>
-                  <td className="py-2.5 pr-4 text-right font-mono tabular-nums font-semibold">{nt.points}</td>
+        <div className="space-y-4">
+          <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 text-sm font-semibold">Klasemen Kejuaraan Internasional — Musim {career.season}</div>
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
+                  <th className="py-2.5 pl-4 text-left">#</th>
+                  <th className="py-2.5 px-2 text-left">Tim Nasional</th>
+                  <th className="py-2.5 px-2 text-right">M</th>
+                  <th className="py-2.5 px-2 text-right">Mn</th>
+                  <th className="py-2.5 px-2 text-right">S</th>
+                  <th className="py-2.5 px-2 text-right">K</th>
+                  <th className="py-2.5 px-2 text-right">SG</th>
+                  <th className="py-2.5 pr-4 text-right">Poin</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                {intlStandings.map((r, idx) => (
+                  <tr key={r.teamId} className={idx === 0 ? 'bg-emerald-500/10' : ''}>
+                    <td className="py-2.5 pl-4 font-mono">{idx + 1}</td>
+                    <td className="py-2.5 px-2 font-semibold">{r.teamName}</td>
+                    <td className="py-2.5 px-2 text-right font-mono tabular-nums">{r.played}</td>
+                    <td className="py-2.5 px-2 text-right font-mono tabular-nums">{r.won}</td>
+                    <td className="py-2.5 px-2 text-right font-mono tabular-nums">{r.drawn}</td>
+                    <td className="py-2.5 px-2 text-right font-mono tabular-nums">{r.lost}</td>
+                    <td className="py-2.5 px-2 text-right font-mono tabular-nums">{r.goalDiff >= 0 ? `+${r.goalDiff}` : r.goalDiff}</td>
+                    <td className="py-2.5 pr-4 text-right font-mono tabular-nums font-bold">{r.points}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 text-sm font-semibold">Jadwal & Hasil Tim Nasional</div>
+            {intlFixtures.length === 0 ? (
+              <div className="p-8 text-center text-xs text-slate-500">Belum ada jadwal pertandingan internasional musim ini.</div>
+            ) : (
+              <div className="divide-y divide-slate-100 dark:divide-slate-800/70 max-h-[40vh] overflow-y-auto">
+                {intlFixtures.map((fx) => (
+                  <div key={fx.id} className="px-4 py-2.5 grid grid-cols-[5.5rem_1fr_4rem_1fr] items-center gap-2 text-xs">
+                    <span className="font-mono text-slate-500">{formatDate(fx.date, settings.language)}</span>
+                    <span className="font-medium text-right truncate">{fx.homeName}</span>
+                    <span className="font-mono font-bold tabular-nums text-center">
+                      {fx.played ? `${fx.homeScore} – ${fx.awayScore}` : 'vs'}
+                    </span>
+                    <span className="font-medium truncate">{fx.awayName}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 text-sm font-semibold">Ranking Dunia & Tim Nasional</div>
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
+                  <th className="py-2.5 pl-4 text-left">#</th>
+                  <th className="py-2.5 px-2 text-left">Tim Nasional</th>
+                  <th className="py-2.5 px-2 text-left">Konfederasi</th>
+                  <th className="py-2.5 px-2 text-left">Manajer</th>
+                  <th className="py-2.5 px-2 text-left">5 Laga</th>
+                  <th className="py-2.5 px-2 text-right">Skuad</th>
+                  <th className="py-2.5 pr-4 text-right">Poin Ranking</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                {career.nationalTeams.slice().sort((a, b) => a.fifaRanking - b.fifaRanking).map((nt) => (
+                  <tr key={nt.id}>
+                    <td className="py-2.5 pl-4 font-mono">{nt.fifaRanking}</td>
+                    <td className="py-2.5 px-2 font-semibold">{nt.name}</td>
+                    <td className="py-2.5 px-2 text-slate-500">{nt.region}</td>
+                    <td className="py-2.5 px-2">{nt.managerName}</td>
+                    <td className="py-2.5 px-2 font-mono text-[11px]">{nt.recentResults.join(' ')}</td>
+                    <td className="py-2.5 px-2 text-right font-mono">{nt.squadIds.length}</td>
+                    <td className="py-2.5 pr-4 text-right font-mono tabular-nums font-semibold">{nt.points}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
@@ -367,12 +456,20 @@ export function CompetitionsView() {
             ) : (
               <div className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
                 {career.seasonArchives.map((a, i) => (
-                  <div key={i} className="py-3 flex flex-wrap justify-between gap-2">
-                    <div>
-                      <span className="font-mono font-semibold mr-2">{a.season}</span>
-                      <span className="font-semibold">{a.leagueName}</span> — Juara: <span className="text-emerald-600 dark:text-emerald-400 font-semibold">{a.champion}</span>
+                  <div key={i} className="py-3 space-y-1">
+                    <div className="flex flex-wrap justify-between gap-2">
+                      <div>
+                        <span className="font-mono font-semibold mr-2">{a.season}</span>
+                        <span className="font-semibold">{a.leagueName}</span> — Juara: <span className="text-emerald-600 dark:text-emerald-400 font-semibold">{a.champion}</span>
+                      </div>
+                      <div className="text-slate-500">Top Skor: {a.topScorer.name} ({a.topScorer.goals})</div>
                     </div>
-                    <div className="text-slate-500">Top Skor: {a.topScorer.name} ({a.topScorer.goals})</div>
+                    {(a.promoted.length > 0 || a.relegated.length > 0) && (
+                      <div className="text-[11px] text-slate-500">
+                        {a.promoted.length > 0 && <span className="mr-3">Promosi: <span className="text-emerald-600 dark:text-emerald-400">{a.promoted.join(', ')}</span></span>}
+                        {a.relegated.length > 0 && <span>Degradasi: <span className="text-rose-500">{a.relegated.join(', ')}</span></span>}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

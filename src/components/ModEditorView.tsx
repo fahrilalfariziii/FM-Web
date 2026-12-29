@@ -366,6 +366,14 @@ export function ModEditorView() {
               <option value="low">Hemat Daya</option>
             </select>
           </label>
+          <label className="block space-y-1">
+            <span className="text-slate-500">Detail Simulasi Pertandingan</span>
+            <select value={settings.simDetail} onChange={(e) => updateSettings({ simDetail: e.target.value as 'full' | 'balanced' | 'fast' })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]">
+              <option value="full">Penuh (1x, Full Match)</option>
+              <option value="balanced">Seimbang (2x, Extended Highlights)</option>
+              <option value="fast">Cepat (4x, Key Highlights)</option>
+            </select>
+          </label>
           <label className="flex items-center gap-2 cursor-pointer pt-2">
             <input type="checkbox" checked={settings.audioEnabled} onChange={(e) => updateSettings({ audioEnabled: e.target.checked })} className="accent-emerald-600" />
             Efek suara pertandingan (Web Audio)

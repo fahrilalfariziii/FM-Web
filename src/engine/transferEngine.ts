@@ -1,5 +1,6 @@
 import { SeededRng, clamp } from './prng';
 import { recordTransaction } from './financeEngine';
+import { checkSquadRegistration } from './competitionEngine';
 import { addDays, positionToGroup } from '../utils/format';
 import type {
   CareerState,
@@ -31,9 +32,29 @@ export function evaluateClubTransferOffer(
     if (player.squadRole === 'star' || player.squadRole === 'important') {
       return { status: 'rejected', note: `${sellingClub.name} menolak meminjamkan pemain kunci mereka.` };
     }
+    if (offer.type === 'loan_obligation' && offer.fee <= 0) {
+      return { status: 'club_counter', counterFee: player.marketValue, note: `${sellingClub.name} hanya menyetujui wajib beli dengan nilai pembelian yang jelas.` };
+    }
+    if (offer.type === 'loan_option' && offer.fee <= 0) {
+      return { status: 'club_counter', counterFee: Math.round(player.marketValue * 0.85), note: `${sellingClub.name} meminta opsi beli dengan nilai yang disepakati.` };
+    }
     return {
       status: 'agent_stage',
       note: `${sellingClub.name} menyetujui proposal peminjaman. Lanjutkan ke negosiasi dengan agen.`,
+    };
+  }
+
+  if (offer.type === 'exchange') {
+    if (!offer.exchangePlayerId) {
+      return { status: 'rejected', note: `${sellingClub.name} membutuhkan pemain penukar dalam paket ini.` };
+    }
+  }
+
+  // Release clause triggers automatic acceptance once the fee reaches it
+  if (player.contract.releaseClause > 0 && offer.fee >= player.contract.releaseClause) {
+    return {
+      status: 'agent_stage',
+      note: `Klausul pelepasan ${player.name} terpenuhi. ${sellingClub.name} wajib menerima tawaran.`,
     };
   }
 
@@ -116,11 +137,31 @@ export function finalizeTransfer(state: CareerState, offer: TransferOffer): bool
   if (player.clubId === toClub.id) return false;
   if (state.transferHistory.some((h) => h.id === `tr-hist-${offer.id}`)) return false;
 
+  const exchangePlayer = offer.exchangePlayerId
+    ? state.players.find((p) => p.id === offer.exchangePlayerId)
+    : undefined;
+  if (offer.type === 'exchange' && (!exchangePlayer || exchangePlayer.clubId !== toClub.id)) return false;
+
   const fromClub = offer.fromClubId ? state.clubs.find((c) => c.id === offer.fromClubId) : undefined;
+  const toLeague = state.leagues.find((l) => l.id === toClub.leagueId);
+  if (!toLeague) return false;
+
+  const windowMonth = parseInt(state.currentDate.slice(5, 7), 10);
+  if (!toLeague.rules.transferWindowMonths.includes(windowMonth)) return false;
+  if (toClub.transferEmbargoUntil && state.currentDate <= toClub.transferEmbargoUntil) return false;
+
   const upfrontCost = offer.fee + offer.signingOnFee + offer.agentFee;
-  if (toClub.id === state.userClubId && toClub.balance < upfrontCost - 2_000_000) {
-    return false;
-  }
+  if (toClub.balance < upfrontCost) return false;
+
+  const existingSquad = state.players.filter((p) => p.clubId === toClub.id && p.isRegistered && p.id !== player.id);
+  const beforeReg = checkSquadRegistration(existingSquad, toLeague);
+  const afterReg = checkSquadRegistration(
+    [...existingSquad, { ...player, clubId: toClub.id, isRegistered: true }],
+    toLeague
+  );
+  if (afterReg.registeredCount > 25 || afterReg.foreignCount > toLeague.rules.maxForeignPlayers) return false;
+  if (beforeReg.homegrownCount >= toLeague.rules.minHomegrown && afterReg.homegrownCount < toLeague.rules.minHomegrown) return false;
+  if (beforeReg.u21Count >= toLeague.rules.u21SlotsRequired && afterReg.u21Count < toLeague.rules.u21SlotsRequired) return false;
 
   // Record history entry on previous club
   if (fromClub) {
@@ -140,8 +181,8 @@ export function finalizeTransfer(state: CareerState, offer: TransferOffer): bool
     player.parentClubId = fromClub?.id ?? null;
     player.isOnLoan = true;
     player.loanEndDate = addDays(state.currentDate, 300);
+    player.loanObligation = offer.type === 'loan_obligation';
     if (offer.type !== 'loan') player.loanOptionFee = offer.fee;
-    if (offer.type === 'loan_obligation') player.loanObligation = true;
   } else {
     player.isOnLoan = false;
     player.parentClubId = null;
@@ -161,6 +202,13 @@ export function finalizeTransfer(state: CareerState, offer: TransferOffer): bool
     };
   }
 
+  if (offer.type === 'exchange' && exchangePlayer && fromClub) {
+    exchangePlayer.clubId = fromClub.id;
+    exchangePlayer.isRegistered = true;
+    exchangePlayer.isYouth = false;
+    exchangePlayer.transferListed = false;
+  }
+
   player.clubId = toClub.id;
   player.squadRole = offer.rolePromise;
   player.isRegistered = true;
@@ -173,26 +221,16 @@ export function finalizeTransfer(state: CareerState, offer: TransferOffer): bool
     player.scoutKnowledge = 100;
   }
 
-  // Handle finances atomically
-  if (toClub.id === state.userClubId) {
-    if (offer.fee > 0) recordTransaction(state.financeLedger, toClub, state.currentDate, 'transfer_in', -offer.fee, `Biaya transfer ${player.name}`);
-    if (offer.agentFee + offer.signingOnFee > 0) {
-      recordTransaction(state.financeLedger, toClub, state.currentDate, 'agent_fee', -(offer.agentFee + offer.signingOnFee), `Biaya agen & signing ${player.name}`);
-    }
-    toClub.transferBudget = Math.max(0, toClub.transferBudget - offer.fee);
-  } else {
-    toClub.balance -= upfrontCost;
-    toClub.transferBudget = Math.max(0, toClub.transferBudget - offer.fee);
+  // Handle finances atomically, with ledger entries for both user and AI clubs
+  if (offer.fee > 0) recordTransaction(state.financeLedger, toClub, state.currentDate, 'transfer_in', -offer.fee, `Biaya transfer ${player.name}`);
+  if (offer.agentFee + offer.signingOnFee > 0) {
+    recordTransaction(state.financeLedger, toClub, state.currentDate, 'agent_fee', -(offer.agentFee + offer.signingOnFee), `Biaya agen & signing ${player.name}`);
   }
+  toClub.transferBudget = Math.max(0, toClub.transferBudget - offer.fee);
 
   if (fromClub) {
-    if (fromClub.id === state.userClubId) {
-      if (offer.fee > 0) recordTransaction(state.financeLedger, fromClub, state.currentDate, 'transfer_out', offer.fee, `Penjualan ${player.name} ke ${toClub.name}`);
-      fromClub.transferBudget += Math.round(offer.fee * 0.75);
-    } else {
-      fromClub.balance += offer.fee;
-      fromClub.transferBudget += Math.round(offer.fee * 0.75);
-    }
+    if (offer.fee > 0) recordTransaction(state.financeLedger, fromClub, state.currentDate, 'transfer_out', offer.fee, `Penjualan ${player.name} ke ${toClub.name}`);
+    fromClub.transferBudget += Math.round(offer.fee * 0.75);
     if (!fromClub.recordTransferOut || offer.fee > fromClub.recordTransferOut.fee) {
       fromClub.recordTransferOut = { player: player.name, fee: offer.fee, season: state.season };
     }
@@ -311,48 +349,87 @@ export function processScoutingAssignments(state: CareerState, rng: SeededRng): 
   }
 }
 
+const POSITION_GROUPS = ['GK', 'DEF', 'MID', 'FWD'] as const;
+const MIN_GROUP_DEPTH: Record<(typeof POSITION_GROUPS)[number], number> = { GK: 2, DEF: 6, MID: 6, FWD: 4 };
+
 export function processAiTransferActivity(state: CareerState, rng: SeededRng): void {
-  const month = parseInt(state.currentDate.slice(5, 7), 10);
-  if (![1, 6, 7, 8].includes(month)) return; // Only during transfer window months
+  // shortcut: one AI transfer per week max, upgrade to per-club transfer budgets and multiple deals in Phase 3
   if (!rng.chance(0.45)) return;
 
-  const aiClubs = state.clubs.filter((c) => c.id !== state.userClubId && c.transferBudget > 450_000);
+  const month = parseInt(state.currentDate.slice(5, 7), 10);
+  const aiClubs = state.clubs.filter((c) => {
+    if (c.id === state.userClubId || c.transferBudget <= 450_000) return false;
+    const league = state.leagues.find((l) => l.id === c.leagueId);
+    if (!league || !league.rules.transferWindowMonths.includes(month)) return false;
+    if (c.transferEmbargoUntil && state.currentDate <= c.transferEmbargoUntil) return false;
+    return true;
+  });
   if (aiClubs.length === 0) return;
 
-  const buyer = rng.pick(aiClubs);
-  const candidates = state.players.filter(
-    (p) => p.clubId !== buyer.id && p.clubId !== state.userClubId && p.marketValue <= buyer.transferBudget * 0.85 && p.age <= 29
-  );
-  if (candidates.length === 0) return;
+  const buyer = rng.weightedPick(aiClubs, aiClubs.map((c) => Math.max(1, c.transferBudget)));
+  const squad = state.players.filter((p) => p.clubId === buyer.id && !p.retirementPlanned);
 
-  const target = rng.pick(candidates);
-  const offer: TransferOffer = {
-    id: `ai-tr-${state.currentWeek}-${target.id}`,
-    playerId: target.id,
-    playerName: target.name,
-    fromClubId: target.clubId,
-    fromClubName: state.clubs.find((c) => c.id === target.clubId)?.name ?? 'Bebas Transfer',
-    toClubId: buyer.id,
-    toClubName: buyer.name,
-    type: target.clubId ? 'permanent' : 'free',
-    fee: target.clubId ? Math.round(target.marketValue * rng.float(0.95, 1.2)) : 0,
-    installments: 0,
-    addOns: 0,
-    sellOnPct: 0,
-    buyBackFee: 0,
-    wage: Math.round(target.contract.wage * 1.15),
-    contractYears: 3,
-    signingOnFee: 0,
-    agentFee: 0,
-    releaseClause: Math.round(target.marketValue * 2.1),
-    rolePromise: 'regular',
-    status: 'accepted',
-    stageNotes: 'AI transfer',
-    createdDate: state.currentDate,
-    updatedDate: state.currentDate,
-    direction: 'incoming',
-  };
-  finalizeTransfer(state, offer);
+  const needs = POSITION_GROUPS.map((group) => {
+    const list = squad.filter((p) => positionToGroup(p.primaryPosition) === group);
+    const avgAbility = list.length > 0 ? list.reduce((sum, p) => sum + p.currentAbility, 0) / list.length : 0;
+    return {
+      group,
+      avgAbility,
+      priority: Math.max(0, MIN_GROUP_DEPTH[group] - list.length) * 15 + (130 - avgAbility),
+    };
+  }).sort((a, b) => b.priority - a.priority);
+
+  for (const need of needs) {
+    const candidates = state.players.filter((p) => {
+      if (!p.clubId || p.clubId === buyer.id || p.clubId === state.userClubId) return false;
+      if (positionToGroup(p.primaryPosition) !== need.group) return false;
+      if (p.age > 29 || p.squadRole === 'star') return false;
+      if (p.currentAbility < need.avgAbility - 3) return false;
+      const cost = Math.round(Math.max(p.askingPrice * 1.02, p.marketValue * 1.05));
+      return cost <= buyer.transferBudget * 0.85 && cost <= buyer.balance;
+    });
+    if (candidates.length === 0) continue;
+
+    const scored = candidates
+      .map((p) => ({
+        p,
+        score: p.currentAbility + (p.potentialAbility - p.currentAbility) * 0.25 - p.marketValue / 250_000,
+      }))
+      .sort((a, b) => b.score - a.score);
+    const shortlist = scored.slice(0, 5);
+    const target = rng.pick(shortlist).p;
+    const sellingClub = state.clubs.find((c) => c.id === target.clubId);
+    if (!sellingClub) continue;
+
+    const fee = Math.round(Math.max(target.askingPrice * 1.02, target.marketValue * 1.05));
+    const offer: TransferOffer = {
+      id: `ai-tr-${state.currentWeek}-${state.transferHistory.length}`,
+      playerId: target.id,
+      playerName: target.name,
+      fromClubId: sellingClub.id,
+      fromClubName: sellingClub.name,
+      toClubId: buyer.id,
+      toClubName: buyer.name,
+      type: 'permanent',
+      fee,
+      installments: 0,
+      addOns: 0,
+      sellOnPct: 0,
+      buyBackFee: 0,
+      wage: Math.round(target.contract.wage * 1.15),
+      contractYears: 3,
+      signingOnFee: 0,
+      agentFee: 0,
+      releaseClause: Math.round(target.marketValue * 2.1),
+      rolePromise: target.currentAbility > need.avgAbility + 8 ? 'important' : 'regular',
+      status: 'accepted',
+      stageNotes: 'AI transfer',
+      createdDate: state.currentDate,
+      updatedDate: state.currentDate,
+      direction: 'incoming',
+    };
+    if (finalizeTransfer(state, offer)) return;
+  }
 }
 
 export function createScoutingAssignment(
@@ -386,4 +463,83 @@ export function createScoutingAssignment(
   };
   state.scoutingAssignments.unshift(asg);
   return asg;
+}
+
+export function resolveLoanOption(
+  state: CareerState,
+  playerId: string,
+  exercise: boolean
+): { ok: boolean; message: string } {
+  const player = state.players.find((p) => p.id === playerId);
+  if (!player || !player.isOnLoan || !player.parentClubId) {
+    return { ok: false, message: 'Pemain bukan sedang dalam status pinjaman.' };
+  }
+  if (!player.loanOptionFee) {
+    return { ok: false, message: 'Pemain ini tidak memiliki opsi beli.' };
+  }
+
+  const buyingClub = state.clubs.find((c) => c.id === player.clubId);
+  const parentClub = state.clubs.find((c) => c.id === player.parentClubId);
+  if (!buyingClub || !parentClub) {
+    return { ok: false, message: 'Klub induk atau klub peminjam tidak ditemukan.' };
+  }
+
+  if (!exercise) {
+    player.clubId = parentClub.id;
+    player.isOnLoan = false;
+    player.parentClubId = null;
+    player.loanEndDate = undefined;
+    player.loanOptionFee = undefined;
+    player.loanObligation = false;
+    player.isRegistered = true;
+    return { ok: true, message: `${player.name} dikembalikan ke ${parentClub.name}.` };
+  }
+
+  if (buyingClub.balance < player.loanOptionFee) {
+    return { ok: false, message: 'Saldo klub tidak cukup untuk menjalankan opsi beli.' };
+  }
+
+  const fee = player.loanOptionFee;
+  buyingClub.transferBudget = Math.max(0, buyingClub.transferBudget - fee);
+  recordTransaction(state.financeLedger, buyingClub, state.currentDate, 'transfer_in', -fee, `Opsi beli ${player.name}`);
+  recordTransaction(state.financeLedger, parentClub, state.currentDate, 'transfer_out', fee, `Penjualan opsi beli ${player.name}`);
+  parentClub.transferBudget += Math.round(fee * 0.75);
+  player.isOnLoan = false;
+  player.parentClubId = null;
+  player.loanEndDate = undefined;
+  player.loanOptionFee = undefined;
+  player.loanObligation = false;
+  player.contract = {
+    ...player.contract,
+    startDate: state.currentDate,
+    endDate: addDays(state.currentDate, 365 * 3),
+  };
+  player.isRegistered = true;
+  player.transferListed = false;
+  state.transferHistory.unshift({
+    id: `tr-loan-option-${player.id}-${state.season}`,
+    season: state.season,
+    date: state.currentDate,
+    playerId: player.id,
+    playerName: player.name,
+    fromClubId: parentClub.id,
+    fromClubName: parentClub.name,
+    toClubId: buyingClub.id,
+    toClubName: buyingClub.name,
+    type: 'loan_option',
+    fee,
+  });
+  state.news.unshift({
+    id: `news-loan-option-${player.id}-${state.season}`,
+    date: state.currentDate,
+    category: 'transfer',
+    urgency: 'urgent',
+    title: `Opsi Beli Aktif: ${player.name}`,
+    body: `${buyingClub.name} membeli ${player.name} secara permanen dengan nilai €${fee.toLocaleString('en-US')}.`,
+    sender: 'Bursa Transfer',
+    read: false,
+    relatedPlayerId: player.id,
+    relatedClubId: buyingClub.id,
+  });
+  return { ok: true, message: `Opsi beli ${player.name} diselesaikan senilai €${fee.toLocaleString('en-US')}.` };
 }

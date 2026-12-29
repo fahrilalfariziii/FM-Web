@@ -1,5 +1,6 @@
 import { clamp } from './prng';
-import type { Club, Facility, FacilityType, FinanceTransaction, Player, StaffMember } from './types';
+import { addDays } from '../utils/format';
+import type { CareerState, Club, Facility, FacilityType, FinanceTransaction, Player, StaffMember } from './types';
 
 let txSeq = 0;
 
@@ -9,7 +10,8 @@ export function recordTransaction(
   date: string,
   category: FinanceTransaction['category'],
   amount: number,
-  description: string
+  description: string,
+  storeInLedger = true
 ): FinanceTransaction {
   club.balance = Math.round(club.balance + amount);
   updateFinancialStatus(club);
@@ -23,8 +25,10 @@ export function recordTransaction(
     description,
     balanceAfter: club.balance,
   };
-  ledger.unshift(tx);
-  if (ledger.length > 400) ledger.length = 400;
+  if (storeInLedger) {
+    ledger.unshift(tx);
+    if (ledger.length > 400) ledger.length = 400;
+  }
   return tx;
 }
 
@@ -108,23 +112,65 @@ export function processWeeklyClubFinances(
   const merchIncome = Math.round((club.fanBase * 4.2) / 52);
   const broadcastIncome = Math.round((club.reputation * 520) / 52);
 
-  if (isUserClub) {
-    if (sponsorIncome > 0) recordTransaction(ledger, club, date, 'sponsor', sponsorIncome, 'Cicilan sponsor mingguan');
-    if (merchIncome > 0) recordTransaction(ledger, club, date, 'merchandise', merchIncome, 'Penjualan merchandise & lisensi');
-    if (broadcastIncome > 0) recordTransaction(ledger, club, date, 'broadcast', broadcastIncome, 'Distribusi hak siar liga');
-    recordTransaction(ledger, club, date, 'wages', -playerWages, 'Gaji mingguan skuad utama');
-    if (staffWages > 0) recordTransaction(ledger, club, date, 'staff_wages', -staffWages, 'Gaji mingguan staf klub');
-    for (const loan of club.loans) {
-      if (loan.remaining > 0) {
-        const pay = Math.min(loan.remaining, loan.weeklyPayment);
-        loan.remaining -= pay;
-        recordTransaction(ledger, club, date, 'loan_repayment', -pay, `Cicilan pinjaman (${loan.lender})`);
-      }
+  // AI clubs use the same transaction pipeline as the user club; only the user club writes to the shared ledger to keep save size bounded.
+  const store = isUserClub;
+  if (sponsorIncome > 0) recordTransaction(ledger, club, date, 'sponsor', sponsorIncome, 'Cicilan sponsor mingguan', store);
+  if (merchIncome > 0) recordTransaction(ledger, club, date, 'merchandise', merchIncome, 'Penjualan merchandise & lisensi', store);
+  if (broadcastIncome > 0) recordTransaction(ledger, club, date, 'broadcast', broadcastIncome, 'Distribusi hak siar liga', store);
+  recordTransaction(ledger, club, date, 'wages', -playerWages, 'Gaji mingguan skuad utama', store);
+  if (staffWages > 0) recordTransaction(ledger, club, date, 'staff_wages', -staffWages, 'Gaji mingguan staf klub', store);
+  for (const loan of club.loans) {
+    if (loan.remaining <= 0) continue;
+    const interest = Math.round((loan.remaining * loan.interestRatePct) / 100 / 52);
+    if (interest > 0) {
+      loan.remaining += interest;
+      recordTransaction(ledger, club, date, 'loan_interest', -interest, `Bunga pinjaman (${loan.lender})`, store);
     }
-  } else {
-    club.balance += sponsorIncome + merchIncome + broadcastIncome - playerWages - staffWages;
-    updateFinancialStatus(club);
+    const pay = Math.min(loan.remaining, loan.weeklyPayment);
+    loan.remaining -= pay;
+    recordTransaction(ledger, club, date, 'loan_repayment', -pay, `Cicilan pinjaman (${loan.lender})`, store);
   }
+}
+
+export function processWeeklyFinancialSanctions(state: CareerState, _rng?: unknown): string[] {
+  const highlights: string[] = [];
+  for (const club of state.clubs) {
+    if (club.transferEmbargoUntil && club.transferEmbargoUntil > state.currentDate) continue;
+    const league = state.leagues.find((l) => l.id === club.leagueId);
+    const maxRatio = league?.rules.ffpMaxWageToRevenueRatio ?? 0.72;
+    const ffp = calculateFfpStatus(club, state.players, maxRatio);
+    const isBankrupt = club.balance < -5_000_000;
+    const isInsolvent = club.balance < -1_500_000;
+    const ffpBreach = !ffp.compliant && ffp.ratio > maxRatio * 1.15;
+    if (!isInsolvent && !ffpBreach) continue;
+
+    const days = isBankrupt ? 270 : isInsolvent ? 180 : 120;
+    club.transferEmbargoUntil = addDays(state.currentDate, days);
+    const isUser = club.id === state.userClubId;
+    const reason = isInsolvent
+      ? `krisis keuangan (saldo ${club.balance.toLocaleString('id-ID')})`
+      : `pelanggaran FFP (rasio gaji/pendapatan ${Math.round(ffp.ratio * 100)}%)`;
+    if (isBankrupt) {
+      club.boardConfidence = clamp(club.boardConfidence - 12, 5, 100);
+      highlights.push(`Krisis keuangan: ${club.name} berada di ambang kebangkrutan dan terkena embargo transfer ${days} hari.`);
+    } else if (isUser) {
+      highlights.push(`Sanksi klub: embargo transfer ${days} hari akibat ${reason}.`);
+    }
+    if (isUser || isBankrupt) {
+      state.news.unshift({
+        id: `news-sanction-${club.id}-${state.currentDate}`,
+        date: state.currentDate,
+        category: 'board',
+        urgency: isUser || isBankrupt ? 'urgent' : 'normal',
+        title: `${isBankrupt ? 'Krisis Keuangan' : 'Sanksi FFP'}: ${club.name}`,
+        body: `${club.name} dikenai embargo transfer hingga ${club.transferEmbargoUntil} akibat ${reason}.`,
+        sender: 'Komite Keuangan Liga',
+        read: false,
+        relatedClubId: club.id,
+      });
+    }
+  }
+  return highlights;
 }
 
 export function reallocateBudget(club: Club, transferToWageDelta: number): void {
