@@ -2,5 +2,5 @@
   "name": "PitchCommand",
   "description": "Simulasi manajer sepak bola single-player offline-first dengan match engine 2D real-time, taktik mendalam, transfer, scouting, akademi, dan dunia persisten.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": []
 }

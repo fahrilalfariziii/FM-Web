@@ -47,7 +47,8 @@ export function importCareerFromGzipBytes(bytes: Uint8Array): { ok: true; state:
     if (!result.success) {
       return { ok: false, error: 'Struktur file save tidak valid atau korup.' };
     }
-    const expectedChecksum = computeChecksum(JSON.stringify(result.data.career));
+    const parsedCareer = (parsed as { career: unknown }).career;
+    const expectedChecksum = computeChecksum(JSON.stringify(parsedCareer));
     if (result.data.checksum !== expectedChecksum) {
       return { ok: false, error: 'Checksum integritas tidak cocok. File mungkin telah rusak atau dimodifikasi.' };
     }

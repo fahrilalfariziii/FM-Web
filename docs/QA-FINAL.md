@@ -1,0 +1,27 @@
+# QA Final Phase 6
+
+Tanggal verifikasi: 29 Desember 2026
+
+## Hasil Otomatis
+
+- `npm run test`: 34/34 test lulus.
+- `npm run lint`: lulus.
+- `npm run build`: lulus.
+- PWA: manifest dan service worker terbentuk di `dist/`.
+- Save: ekspor `.json.gz` dan impor lulus round-trip dengan checksum.
+
+## Hasil Browser
+
+- Quick Start membuka Command Center dan karier disimpan lokal.
+- Navigasi mobile memuat bottom navigation dan drawer "Lainnya".
+- Halaman Suporter terbuka pada viewport 375px tanpa horizontal overflow.
+- Event "Hari Terbuka Akademi" memperbarui mood suporter dan mencatat toast hasil.
+- Reload dengan koneksi diputus memuat kembali shell PitchCommand.
+- Service worker aktif pada browser production preview.
+
+## Audit Akhir
+
+- Klaim server Gemini pada metadata dihapus karena aplikasi tidak memakai backend.
+- Klaim persentase tak terukur pada title screen diganti dengan label lokal yang jujur.
+- Arsitektur dokumentasi mencerminkan eksekusi di thread utama browser, bukan klaim Web Worker.
+

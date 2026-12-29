@@ -31,6 +31,7 @@ import {
   processWeeklyContractsAndAlerts,
 } from '../contractEngine';
 import { migrateCareerState } from '../../db/database';
+import { exportCareerToGzipBytes, importCareerFromGzipBytes } from '../../db/saveManager';
 import { regenerateWorldPlayers, runYouthIntake } from '../trainingEngine';
 import { SeededRng } from '../prng';
 import type { TacticPreset, TransferOffer } from '../types';
@@ -709,6 +710,26 @@ test('AI transfer activity recruits by positional need and records balanced ledg
     career.financeLedger.some((t) => t.clubId === buyer.id && t.category === 'transfer_in' && t.amount < 0),
     'AI buyer ledger must record the transfer fee'
   );
+});
+
+test('phase 6 gzip save round-trip preserves phase 3 and 4 state', () => {
+  const career = makeTestCareer();
+  const club = career.clubs.find((c) => c.id === career.userClubId)!;
+  club.delegation.delegateTraining = true;
+  club.delegation.delegatePress = true;
+  club.supporterMood = 68;
+  club.boardConfidence = 81;
+
+  const bytes = exportCareerToGzipBytes(career);
+  const imported = importCareerFromGzipBytes(bytes);
+
+  assert.equal(imported.ok, true, imported.ok ? undefined : imported.error);
+  if (!imported.ok) return;
+  assert.equal(imported.state.clubs.find((c) => c.id === club.id)?.delegation.delegateTraining, true);
+  assert.equal(imported.state.clubs.find((c) => c.id === club.id)?.delegation.delegatePress, true);
+  assert.equal(imported.state.clubs.find((c) => c.id === club.id)?.supporterMood, 68);
+  assert.equal(imported.state.clubs.find((c) => c.id === club.id)?.boardConfidence, 81);
+  assert.equal(imported.state.schemaVersion, 3);
 });
 
 test('migrateCareerState v3 safely backfills assistBonus and negotiationStatus on older saves', () => {

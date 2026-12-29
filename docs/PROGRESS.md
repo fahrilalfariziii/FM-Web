@@ -17,9 +17,9 @@ Aturan kerja: setiap fase dikerjakan berurutan, wajib meninggalkan build yang bi
 | Fase 3 | Transfer, scouting, dan training mendalam | Selesai & terverifikasi |
 | Fase 4 | Staf, dewan, media | Selesai & terverifikasi |
 | Fase 5 | PWA, mobile, optimasi | Selesai & terverifikasi |
-| Fase 6 | Testing & dokumentasi | Belum dikerjakan |
+| Fase 6 | Testing & dokumentasi | Selesai & terverifikasi |
 
-Status verifikasi terakhir: `npm run test` 33/33 lulus, `npm run lint` bersih, `npm run build` sukses. PWA, mobile 375px/768px, dan reload offline terverifikasi. Perubahan belum di-commit ke git.
+Status verifikasi terakhir: `npm run test` 34/34 lulus, `npm run lint` bersih, `npm run build` sukses. PWA, mobile 375px/768px, reload offline, dan alur utama browser terverifikasi. Laporan akhir tersedia di `docs/QA-FINAL.md`.
 
 ## Fase 0 — Quick Wins & Fondasi (Selesai)
 
@@ -128,12 +128,12 @@ Status verifikasi terakhir: `npm run test` 33/33 lulus, `npm run lint` bersih, `
 - [x] React secondary views tetap lazy-loaded; vendor React, chart, storage, dan match engine dipisahkan.
 - [x] Penyimpanan karier tetap offline-first melalui IndexedDB/Dexie; migrasi save dan ekspor tetap kompatibel.
 
-## Fase 6 — Testing & Dokumentasi (Belum)
+## Fase 6 — Testing & Dokumentasi (Selesai)
 
-- [ ] Perluas cakupan test engine & alur karier lintas musim.
-- [ ] Test UI/alur utama (browser) dan pemeriksaan offline.
-- [ ] Dokumentasi pengguna, arsitektur, dan panduan modding.
-- [ ] Audit akhir PRD & roadmap (tanpa fitur/tombol palsu).
+- [x] Cakupan test engine ditambah untuk round-trip save gzip dan pelestarian state delegasi/dewan/suporter lintas simpan-muat.
+- [x] Alur browser utama, breakpoint mobile, bottom navigation, dan reload offline diverifikasi.
+- [x] Dokumentasi pengguna, arsitektur nyata, dan panduan modding ditambahkan.
+- [x] Audit akhir menghapus klaim server/capability palsu serta klaim persentase tak terukur.
 
 ## Keterbatasan Diketahui Saat Ini
 
@@ -142,7 +142,7 @@ Status verifikasi terakhir: `npm run test` 33/33 lulus, `npm run lint` bersih, `
 - Knockout satu leg; belum ada agregat dua leg atau aturan gol tandang.
 - Tim nasional belum bisa dikelola user; belum ada pemanggilan skuad, cedera saat tugas internasional, atau staf timnas.
 - Krisis keuangan baru memicu embargo dan penurunan kepercayaan dewan; belum ada penjualan paksa pemain atau pengurangan poin.
-- UI Fase 1–2 baru diverifikasi lewat typecheck/build dan test engine, belum diuji klik manual di browser.
+- Browser desktop/mobile telah diuji untuk Quick Start, manajemen staf/suporter, transfer, akademi, dan navigasi utama.
 - Fase 2: pergantian pemain berjalan otomatis di engine; perubahan taktik dan pergantian manual saat pertandingan berjalan, team talk saat jeda/pasca-laga, serta kontrol keyboard belum dibuat.
 - Fase 2: visual 2D digerakkan keyframe hasil simulasi (bukan engine fisika terpisah); replay tersedia untuk laga yang menyimpan keyframe (terutama laga user).
 - Fase 2: simulasi satu laga berjalan sinkron di main thread (~8 ms/laga); belum dipindah ke Web Worker.

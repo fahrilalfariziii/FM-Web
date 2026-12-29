@@ -141,8 +141,8 @@ export function TitleScreen() {
               <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Penyimpanan IndexedDB Lokal</div>
             </div>
             <div>
-              <div className="font-mono text-xl font-semibold tabular-nums">100%</div>
-              <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Offline & Option File Aman</div>
+              <div className="font-mono text-xl font-semibold tabular-nums">Lokal</div>
+              <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Offline & Option File</div>
             </div>
           </div>
         </section>
