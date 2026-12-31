@@ -8,7 +8,7 @@ import {
   saveCareerToDb,
   saveSettingsToDb,
 } from '../db/database';
-import { advanceWeek, applyMatchResultToCareer, applyOptionFilePatch, forceBoardSale, hostCommunityEvent, renewStaffContract, resolveNewsChoice, toggleNationalCallup } from '../engine/careerEngine';
+import { advanceWeek, applyMatchResultToCareer, applyOptionFilePatch, forceBoardSale, hostCommunityEvent, renewStaffContract, resolveNewsChoice, simulateDueAiFixtures, toggleNationalCallup } from '../engine/careerEngine';
 import { facilityUpgradeCost, facilityUpgradeWeeks, reallocateBudget, recordTransaction } from '../engine/financeEngine';
 import { simulateMatch } from '../engine/matchEngine';
 import { isKnockoutFixture } from '../engine/competitionEngine';
@@ -16,6 +16,7 @@ import { SeededRng } from '../engine/prng';
 import { runYouthIntake } from '../engine/trainingEngine';
 import {
   createScoutingAssignment,
+  ensureTransferMarketListings,
   evaluateAgentContractOffer,
   evaluateClubTransferOffer,
   finalizeTransfer,
@@ -413,6 +414,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
       get().showToast('Gagal memuat slot karier.', 'error');
       return;
     }
+    const hasAiListings = loaded.players.some((p) => p.clubId !== null && p.clubId !== loaded.userClubId && (p.transferListed || p.loanListed));
+    if (!hasAiListings) {
+      ensureTransferMarketListings(loaded);
+      await saveCareerToDb(loaded);
+    }
     if (typeof document !== 'undefined') document.body.dataset.state = 'playing';
     set({ career: loaded, screen: 'game', activeView: 'dashboard', activeRoute: 'home.command', navHistory: [], saveStatus: 'saved', lastSavedAt: loaded.updatedAt, busy: false });
     if (typeof window !== 'undefined') window.history.replaceState({ route: 'home.command' }, '', routeToHash('home.command'));
@@ -544,6 +550,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     });
 
     applyMatchResultToCareer(next, fx, out);
+    simulateDueAiFixtures(next, fx.date, fx.id);
     playSfx('whistle', get().settings.audioEnabled);
     set({ saveStatus: 'saving' });
     try {
@@ -566,6 +573,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const fx = next.fixtures.find((f) => f.id === fixtureId);
     if (!fx || fx.played) return;
     applyMatchResultToCareer(next, fx, result);
+    simulateDueAiFixtures(next, fx.date, fx.id);
     set({ saveStatus: 'saving' });
     try {
       next.updatedAt = new Date().toISOString();

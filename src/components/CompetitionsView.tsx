@@ -4,7 +4,8 @@ import { computeInternationalStandings, computeStandings } from '../engine/compe
 import { formatDate } from '../utils/format';
 import type { MatchFixture } from '../engine/types';
 import { ClubCrest } from './ClubCrest';
-import { getClubAssetUrl, getCompetitionAssetUrl, getLeagueAssetUrl } from '../utils/assets';
+import { ClubBadge } from './ClubBadge';
+import { getClubAssetUrl } from '../utils/assets';
 import { EntityPhoto } from './EntityPhoto';
 
 export function CompetitionsView() {
@@ -137,9 +138,12 @@ export function CompetitionsView() {
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {career.leagues.map((l) => (
             <div key={l.id} className="p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl space-y-3">
-              <div>
-                <div className="text-sm font-bold truncate">{l.name}</div>
-                <div className="text-xs text-slate-500">{l.country} · Tier {l.tier} · {l.simMode === 'playable' ? 'Playable' : 'View-Only'}</div>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <EntityPhoto career={career} kind="flag" canonicalId={l.canonicalId} name={l.name} size={28} />
+                <div className="min-w-0">
+                  <div className="text-sm font-bold truncate">{l.name}</div>
+                  <div className="text-xs text-slate-500">{l.country} · Tier {l.tier} · {l.simMode === 'playable' ? 'Playable' : 'View-Only'}</div>
+                </div>
               </div>
               <div className="flex justify-between text-xs text-slate-500 font-mono tabular-nums border-t border-slate-100 dark:border-slate-800 pt-2">
                 <span>{l.clubIds.length} Klub</span>
@@ -191,7 +195,9 @@ export function CompetitionsView() {
                       <div className="text-[11px] text-slate-500 w-24 shrink-0 truncate">
                         {fx.roundName ?? `MD ${fx.matchday}`}{fx.twoLegged && fx.leg ? ` · Leg ${fx.leg}` : ''}
                       </div>
-                      <div className="flex-1 font-medium text-right truncate">{fx.homeName}</div>
+                      <div className="flex-1 min-w-0 flex justify-end">
+                        <ClubBadge career={career} clubId={fx.homeClubId} clubName={fx.homeName} size={20} reverse align="right" textClassName="font-medium" />
+                      </div>
                       <div className="font-mono font-bold tabular-nums w-16 text-center shrink-0">
                         {fx.twoLegged && fx.aggregateHomeGoals !== undefined
                           ? `${fx.aggregateHomeGoals} – ${fx.aggregateAwayGoals}`
@@ -199,7 +205,9 @@ export function CompetitionsView() {
                             ? `${fx.homeScore} – ${fx.awayScore}`
                             : 'vs'}
                       </div>
-                      <div className="flex-1 font-medium truncate">{fx.awayName}</div>
+                      <div className="flex-1 min-w-0">
+                        <ClubBadge career={career} clubId={fx.awayClubId} clubName={fx.awayName} size={20} textClassName="font-medium" />
+                      </div>
                       <button
                         type="button"
                         onClick={() => { setActiveFixtureId(fx.id); setActiveView('match'); }}
@@ -270,7 +278,9 @@ export function CompetitionsView() {
                       <td className={`py-2.5 pl-4 font-mono tabular-nums ${isCont ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : isReleg ? 'text-rose-500 font-semibold' : 'text-slate-500'}`}>
                         {idx + 1}
                       </td>
-                      <td className="py-2.5 px-2">{r.clubName}</td>
+                      <td className="py-2.5 px-2">
+                        <ClubBadge career={career} clubId={r.clubId} clubName={r.clubName} size={20} />
+                      </td>
                       <td className="py-2.5 px-2 text-right font-mono tabular-nums">{r.played}</td>
                       <td className="py-2.5 px-2 text-right font-mono tabular-nums">{r.won}</td>
                       <td className="py-2.5 px-2 text-right font-mono tabular-nums">{r.drawn}</td>
@@ -327,7 +337,9 @@ export function CompetitionsView() {
               {leagueFixtures.map((fx) => (
                 <div key={fx.id} className="px-4 py-3 flex items-center justify-between gap-3 text-xs">
                   <div className="font-mono text-slate-500 w-24 shrink-0">{formatDate(fx.date, settings.language)}</div>
-                  <div className="flex-1 font-medium text-right truncate">{fx.homeName}</div>
+                  <div className="flex-1 min-w-0 flex justify-end">
+                    <ClubBadge career={career} clubId={fx.homeClubId} clubName={fx.homeName} size={20} reverse align="right" textClassName="font-medium" />
+                  </div>
                   <div className="font-mono font-bold tabular-nums w-16 text-center shrink-0">
                     {fx.twoLegged && fx.aggregateHomeGoals !== undefined
                       ? `${fx.aggregateHomeGoals} – ${fx.aggregateAwayGoals}`
@@ -335,7 +347,9 @@ export function CompetitionsView() {
                         ? `${fx.homeScore} – ${fx.awayScore}`
                         : 'vs'}
                   </div>
-                  <div className="flex-1 font-medium truncate">{fx.awayName}</div>
+                  <div className="flex-1 min-w-0">
+                    <ClubBadge career={career} clubId={fx.awayClubId} clubName={fx.awayName} size={20} textClassName="font-medium" />
+                  </div>
                   <button
                     type="button"
                     onClick={() => {
@@ -366,9 +380,11 @@ export function CompetitionsView() {
                 <div className="text-xs text-slate-500">Belum ada statistik musim ini.</div>
               ) : (
                 list.map((p, idx) => (
-                  <div key={p.id} className="flex items-center justify-between text-xs py-1">
-                    <button type="button" onClick={() => setSelectedPlayerId(p.id)} className="truncate hover:text-emerald-500 cursor-pointer text-left">
-                      <span className="font-mono text-slate-400 mr-1.5">{idx + 1}.</span>{p.name}
+                  <div key={p.id} className="flex items-center justify-between gap-2 text-xs py-1">
+                    <button type="button" onClick={() => setSelectedPlayerId(p.id)} className="inline-flex items-center gap-1.5 min-w-0 truncate hover:text-emerald-500 cursor-pointer text-left">
+                      <span className="font-mono text-slate-400 shrink-0">{idx + 1}.</span>
+                      <ClubBadge career={career} clubId={p.clubId} size={16} hideName />
+                      <span className="truncate">{p.name}</span>
                     </button>
                     <span className="font-mono font-semibold tabular-nums shrink-0">{valFn(p)}</span>
                   </div>

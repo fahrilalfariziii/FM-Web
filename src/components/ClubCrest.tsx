@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import type { CrestConfig } from '../engine/types';
 
 interface ClubCrestProps {
@@ -8,6 +9,7 @@ interface ClubCrestProps {
 }
 
 export function ClubCrest({ crest, size = 36, className = '', imageUrl }: ClubCrestProps) {
+  const reactId = useId().replace(/:/g, '');
   if (imageUrl) {
     return (
       <img
@@ -19,8 +21,7 @@ export function ClubCrest({ crest, size = 36, className = '', imageUrl }: ClubCr
       />
     );
   }
-  const uid = `${crest.initials}-${crest.primaryColor.slice(1)}-${crest.shape}`.replace(/[^a-z0-9-]/gi, '');
-  const clipId = `crest-clip-${uid}-${size}`;
+  const clipId = `crest-clip-${reactId}`;
 
   const shapePath =
     crest.shape === 'circle'

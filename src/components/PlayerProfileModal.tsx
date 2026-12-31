@@ -12,6 +12,8 @@ import {
 } from '../engine/contractEngine';
 import type { Player } from '../engine/types';
 import { EntityPhoto } from './EntityPhoto';
+import { ClubBadge } from './ClubBadge';
+import { ConfirmDialog } from './ConfirmDialog';
 
 type TabId = 'overview' | 'attributes' | 'stats' | 'contract' | 'history' | 'development';
 
@@ -39,6 +41,13 @@ export function PlayerProfileModal() {
   const [tab, setTab] = useState<TabId>('overview');
   const [renewWage, setRenewWage] = useState<number>(0);
   const [renewYears, setRenewYears] = useState<number>(3);
+  const [confirmState, setConfirmState] = useState<{
+    title: string;
+    description: string;
+    tone: 'danger' | 'warning' | 'primary';
+    confirmLabel: string;
+    action: () => void;
+  } | null>(null);
 
   if (!selectedPlayerId || !career) return null;
   const player = career.players.find((p) => p.id === selectedPlayerId);
@@ -98,8 +107,8 @@ export function PlayerProfileModal() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={`Profil ${player.name}`}>
-      <div className="w-full max-w-4xl max-h-[88vh] bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-700 rounded-xl flex flex-col overflow-hidden shadow-2xl">
+    <div className="pc-modal-backdrop fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={`Profil ${player.name}`}>
+      <div className="pc-modal-panel w-full max-w-4xl max-h-[88vh] bg-white dark:bg-[#121820] border border-slate-200 dark:border-slate-700 rounded-lg flex flex-col overflow-hidden shadow-2xl">
         {/* Header */}
         <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-4">
           <div className="flex items-start gap-3 min-w-0">
@@ -223,23 +232,67 @@ export function PlayerProfileModal() {
                       <button type="button" onClick={() => setCaptain(player.id, true)} className="px-3 py-1.5 text-xs border border-slate-300 dark:border-slate-700 rounded-md cursor-pointer">
                         Wakil Kapten
                       </button>
-                      <button type="button" onClick={() => togglePlayerTransferList(player.id)} className="px-3 py-1.5 text-xs border border-slate-300 dark:border-slate-700 rounded-md cursor-pointer">
+                      <button
+                        type="button"
+                        onClick={() => togglePlayerTransferList(player.id)}
+                        className="pc-press px-3 py-1.5 text-xs border border-slate-300 dark:border-slate-700 rounded-md cursor-pointer"
+                      >
                         {player.transferListed ? 'Hapus Daftar Jual' : 'Masukkan Daftar Jual'}
                       </button>
-                      <button type="button" onClick={() => togglePlayerLoanList(player.id)} className="px-3 py-1.5 text-xs border border-slate-300 dark:border-slate-700 rounded-md cursor-pointer">
+                      <button
+                        type="button"
+                        onClick={() => togglePlayerLoanList(player.id)}
+                        className="pc-press px-3 py-1.5 text-xs border border-slate-300 dark:border-slate-700 rounded-md cursor-pointer"
+                      >
                         {player.loanListed ? 'Hapus Daftar Pinjam' : 'Tawarkan Pinjaman'}
                       </button>
                       {player.isYouth && (
-                        <button type="button" onClick={() => promoteYouthPlayer(player.id)} className="px-3 py-1.5 text-xs font-semibold bg-emerald-600 text-white rounded-md cursor-pointer">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setConfirmState({
+                              title: `Promosikan ${player.name}?`,
+                              description: 'Pemain akan dipindahkan permanen dari Akademi ke Skuad Utama dan dapat tampil di laga resmi.',
+                              tone: 'primary',
+                              confirmLabel: 'Promosikan',
+                              action: () => promoteYouthPlayer(player.id),
+                            })
+                          }
+                          className="pc-press px-3 py-1.5 text-xs font-semibold bg-emerald-600 text-white rounded-md cursor-pointer"
+                        >
                           Promosi ke Tim Utama
                         </button>
                       )}
                       {player.isOnLoan && player.loanOptionFee && (
                         <>
-                          <button type="button" onClick={() => resolveLoanOption(player.id, true)} className="px-3 py-1.5 text-xs font-semibold bg-emerald-600 text-white rounded-md cursor-pointer">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmState({
+                                title: `Jalankan Opsi Beli ${player.name}?`,
+                                description: `Klub akan membayar biaya opsi beli sebesar ${formatMoney(player.loanOptionFee!, settings.currency)} untuk mempermanenkan ${player.name}.`,
+                                tone: 'primary',
+                                confirmLabel: 'Beli Permanen',
+                                action: () => resolveLoanOption(player.id, true),
+                              })
+                            }
+                            className="pc-press px-3 py-1.5 text-xs font-semibold bg-emerald-600 text-white rounded-md cursor-pointer"
+                          >
                             Jalankan Opsi Beli
                           </button>
-                          <button type="button" onClick={() => resolveLoanOption(player.id, false)} className="px-3 py-1.5 text-xs border border-slate-300 dark:border-slate-700 rounded-md cursor-pointer">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmState({
+                                title: `Kembalikan ${player.name} ke Klub Induk?`,
+                                description: 'Masa peminjaman akan dihentikan lebih awal dan pemain kembali ke klub asalnya.',
+                                tone: 'warning',
+                                confirmLabel: 'Ya, Kembalikan',
+                                action: () => resolveLoanOption(player.id, false),
+                              })
+                            }
+                            className="pc-press px-3 py-1.5 text-xs border border-slate-300 dark:border-slate-700 rounded-md cursor-pointer"
+                          >
                             Kembalikan ke Klub Induk
                           </button>
                         </>
@@ -444,7 +497,9 @@ export function PlayerProfileModal() {
                     {player.careerHistory.map((h, i) => (
                       <tr key={i}>
                         <td className="py-2 font-mono">{h.season}</td>
-                        <td className="py-2 font-medium">{h.clubName}</td>
+                        <td className="py-2 font-medium">
+                          <ClubBadge career={career} clubName={h.clubName} size={16} />
+                        </td>
                         <td className="py-2 text-right font-mono tabular-nums">{h.appearances}</td>
                         <td className="py-2 text-right font-mono tabular-nums">{h.goals}</td>
                         <td className="py-2 text-right font-mono tabular-nums">{h.avgRating.toFixed(1)}</td>
@@ -520,6 +575,19 @@ export function PlayerProfileModal() {
           )}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(confirmState)}
+        title={confirmState?.title ?? ''}
+        description={confirmState?.description ?? ''}
+        confirmLabel={confirmState?.confirmLabel}
+        tone={confirmState?.tone}
+        onCancel={() => setConfirmState(null)}
+        onConfirm={() => {
+          confirmState?.action();
+          setConfirmState(null);
+        }}
+      />
     </div>
   );
 }

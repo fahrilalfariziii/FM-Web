@@ -7,6 +7,7 @@ import {
   generateInternationalQualificationFixtures,
   generateLeagueFixtures,
 } from './competitionEngine';
+import { ensureTransferMarketListings } from './transferEngine';
 import type {
   BoardObjective,
   CareerMode,
@@ -839,7 +840,7 @@ export function generateInitialCareer(opts: CreateWorldOptions): CareerState {
   });
 
   const nowIso = new Date().toISOString();
-  return {
+  const initialState: CareerState = {
     id: `career-slot-${opts.slotIndex}-${masterSeed}`,
     slotIndex: opts.slotIndex,
     name: opts.careerName,
@@ -890,6 +891,8 @@ export function generateInitialCareer(opts: CreateWorldOptions): CareerState {
     optionFiles: [],
     activityLog: [{ date: startDate, text: `Karier dimulai bersama ${userClub.name}` }],
   };
+  ensureTransferMarketListings(initialState, rng);
+  return initialState;
 }
 
 function addDaysHelper(iso: string, days: number): string {

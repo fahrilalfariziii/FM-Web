@@ -720,6 +720,49 @@ function finalizeInternationalSeasonIfComplete(state: CareerState): void {
   });
 }
 
+/**
+ * Simulate all unplayed non-user fixtures scheduled on or before `upToDate`.
+ * Ensures AI leagues, cups, and international matches stay synchronized with the calendar
+ * and standings update even when `advanceWeek` pauses for the user's matchday.
+ */
+export function simulateDueAiFixtures(
+  state: CareerState,
+  upToDate: string,
+  excludeFixtureId?: string
+): number {
+  let matchesPlayed = 0;
+  for (const fx of state.fixtures) {
+    if (fx.played || fx.date > upToDate || fx.id === excludeFixtureId) continue;
+    if (fx.homeClubId === state.userClubId || fx.awayClubId === state.userClubId) continue;
+    if (fx.competitionType === 'international') {
+      simulateInternationalFixture(state, fx);
+      matchesPlayed++;
+      continue;
+    }
+    const hClub = state.clubs.find((c) => c.id === fx.homeClubId);
+    const aClub = state.clubs.find((c) => c.id === fx.awayClubId);
+    if (!hClub || !aClub) continue;
+    const hPlayers = state.players.filter((p) => p.clubId === hClub.id);
+    const aPlayers = state.players.filter((p) => p.clubId === aClub.id);
+
+    const out = simulateMatch({
+      fixture: fx,
+      homeClub: hClub,
+      awayClub: aClub,
+      homePlayers: hPlayers,
+      awayPlayers: aPlayers,
+      generateKeyframes: false,
+      knockout: isKnockoutFixture(fx),
+    });
+    applyMatchResultToCareer(state, fx, out);
+    matchesPlayed++;
+  }
+  if (matchesPlayed > 0) {
+    finalizeInternationalSeasonIfComplete(state);
+  }
+  return matchesPlayed;
+}
+
 export function advanceWeek(state: CareerState): AdvanceWeekResult {
   const highlights: string[] = [];
   const nextDate = addDays(state.currentDate, 7);
@@ -733,12 +776,14 @@ export function advanceWeek(state: CareerState): AdvanceWeekResult {
       f.date <= nextDate
   );
 
-  // If user has an upcoming match within the week, advance up to match day and pause!
+  // If user has an upcoming match within the week, catch up overdue AI fixtures before kickoff and pause on matchday!
   if (pendingUserFixture) {
+    const dayBeforeMatch = addDays(pendingUserFixture.date, -1);
+    const matchesPlayed = simulateDueAiFixtures(state, dayBeforeMatch, pendingUserFixture.id);
     state.currentDate = pendingUserFixture.date;
     state.updatedAt = new Date().toISOString();
     return {
-      matchesPlayed: 0,
+      matchesPlayed,
       userMatchReady: pendingUserFixture,
       highlights: [`Hari pertandingan tiba: ${pendingUserFixture.homeName} vs ${pendingUserFixture.awayName}`],
       seasonEnded: false,
@@ -750,34 +795,7 @@ export function advanceWeek(state: CareerState): AdvanceWeekResult {
   state.currentWeek += 1;
 
   // 3. Simulate all AI fixtures scheduled up to nextDate
-  let matchesPlayed = 0;
-  for (const fx of state.fixtures) {
-    if (fx.played || fx.date > nextDate) continue;
-    if (fx.competitionType === 'international') {
-      simulateInternationalFixture(state, fx);
-      matchesPlayed++;
-      continue;
-    }
-    const hClub = state.clubs.find((c) => c.id === fx.homeClubId);
-    const aClub = state.clubs.find((c) => c.id === fx.awayClubId);
-    if (!hClub || !aClub) continue;
-    const hPlayers = state.players.filter((p) => p.clubId === hClub.id);
-    const aPlayers = state.players.filter((p) => p.clubId === aClub.id);
-    const isLight = state.leagues.find((l) => l.id === fx.competitionId)?.simMode === 'view-only';
-
-    const out = simulateMatch({
-      fixture: fx,
-      homeClub: hClub,
-      awayClub: aClub,
-      homePlayers: hPlayers,
-      awayPlayers: aPlayers,
-      generateKeyframes: !isLight && (fx.homeClubId === state.userClubId || fx.awayClubId === state.userClubId),
-      knockout: isKnockoutFixture(fx),
-    });
-    applyMatchResultToCareer(state, fx, out);
-    matchesPlayed++;
-  }
-  finalizeInternationalSeasonIfComplete(state);
+  const matchesPlayed = simulateDueAiFixtures(state, nextDate);
 
   // 4. Training & Recovery
   highlights.push(processWeeklyTraining(state, rng));
@@ -1626,7 +1644,14 @@ export function applyOptionFilePatch(state: CareerState, patch: OptionFilePatch)
         conflicts.push(`Klub ${cp.canonicalId} tidak ditemukan`);
         continue;
       }
-      if (cp.name) target.name = cp.name;
+      if (cp.name) {
+        target.name = cp.name;
+        for (const fx of state.fixtures) {
+          if (fx.played) continue;
+          if (fx.homeClubId === target.id) fx.homeName = cp.name;
+          if (fx.awayClubId === target.id) fx.awayName = cp.name;
+        }
+      }
       if (cp.shortName) target.shortName = cp.shortName;
       if (cp.city) target.city = cp.city;
       if (cp.stadiumName) target.stadiumName = cp.stadiumName;

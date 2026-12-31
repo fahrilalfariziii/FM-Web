@@ -19,10 +19,20 @@ export function TacticsView() {
   const { career, updateTactic, setActiveTactic, addTacticPreset, showToast } = useGameStore();
   const [phaseView, setPhaseView] = useState<'base' | 'inPoss' | 'outPoss'>('base');
   const [selectedSlotIdx, setSelectedSlotIdx] = useState<number>(0);
-  const [dragFromIdx, setDragFromIdx] = useState<number | null>(null);
+  const [draggingSlotIdx, setDraggingSlotIdx] = useState<number | null>(null);
+  const [swapTargetIdx, setSwapTargetIdx] = useState<number | null>(null);
   const [panelTab, setPanelTab] = useState<'team' | 'player' | 'setpieces' | 'analysis'>('team');
   const [draftTactic, setDraftTactic] = useState<TacticPreset | null>(null);
   const pitchRef = useRef<HTMLDivElement>(null);
+  const pointerDragRef = useRef<{
+    slotIndex: number;
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    startX: number;
+    startY: number;
+    hasMoved: boolean;
+  } | null>(null);
 
   const squad = useMemo(() => {
     if (!career) return [];
@@ -240,10 +250,14 @@ export function TacticsView() {
             </select>
           </div>
 
+          <div className="text-[11px] text-slate-500">
+            Klik pemain untuk memilih & melihat peran · Seret ke ruang kosong untuk mengatur posisi · Seret tepat ke pemain lain untuk menukar posisi.
+          </div>
+
           {/* Pitch Container (horizontal desktop attack left -> right) */}
           <div
             ref={pitchRef}
-            className="relative w-full aspect-[16/10] rounded-xl overflow-hidden border border-emerald-900/60 select-none"
+            className="relative w-full aspect-[16/10] rounded-xl overflow-hidden border border-emerald-900/60 select-none touch-none"
             style={{
               background: 'repeating-linear-gradient(90deg, #166534 0%, #166534 10%, #15803d 10%, #15803d 20%)',
             }}
@@ -263,8 +277,11 @@ export function TacticsView() {
             {starters.map((slot) => {
               const p = slot.playerId ? playerMap.get(slot.playerId) : undefined;
               const rawX = phaseView === 'inPoss' ? slot.inPossX : phaseView === 'outPoss' ? slot.outPossX : slot.baseX;
-              const x = slot.positionLabel === 'GK' ? Math.max(9.5, rawX) : rawX;
-              const y = phaseView === 'inPoss' ? slot.inPossY : phaseView === 'outPoss' ? slot.outPossY : slot.baseY;
+              const rawY = phaseView === 'inPoss' ? slot.inPossY : phaseView === 'outPoss' ? slot.outPossY : slot.baseY;
+              const x = slot.positionLabel === 'GK' ? Math.max(8.5, Math.min(22, rawX)) : Math.max(7, Math.min(93, rawX));
+              const y = slot.positionLabel === 'GK' ? Math.max(24, Math.min(76, rawY)) : Math.max(8, Math.min(92, rawY));
+              const isDraggingThis = draggingSlotIdx === slot.slotIndex;
+              const isSwapTarget = swapTargetIdx === slot.slotIndex;
               const fit = p ? calculateRoleSuitability(p, slot.positionLabel, slot.role) : 0;
               const isSelected = selectedSlotIdx === slot.slotIndex;
 
@@ -272,48 +289,162 @@ export function TacticsView() {
                 <button
                   key={slot.slotIndex}
                   type="button"
-                  draggable
-                  onDragStart={() => setDragFromIdx(slot.slotIndex)}
                   onPointerDown={(event) => {
-                    setDragFromIdx(slot.slotIndex);
-                    event.currentTarget.setPointerCapture(event.pointerId);
-                  }}
-                  onPointerMove={(event) => {
-                    if (dragFromIdx !== slot.slotIndex || !pitchRef.current) return;
-                    const rect = pitchRef.current.getBoundingClientRect();
-                    const x = Math.max(7, Math.min(93, ((event.clientX - rect.left) / rect.width) * 100));
-                    const y = Math.max(7, Math.min(93, ((event.clientY - rect.top) / rect.height) * 100));
-                    setDraftTactic({
-                      ...activeTactic,
-                      slots: activeTactic.slots.map((candidate) =>
-                        candidate.slotIndex === slot.slotIndex
-                          ? phaseView === 'inPoss'
-                            ? { ...candidate, inPossX: x, inPossY: y }
-                            : phaseView === 'outPoss'
-                              ? { ...candidate, outPossX: x, outPossY: y }
-                              : { ...candidate, baseX: x, baseY: y }
-                          : candidate
-                      ),
-                    });
-                  }}
-                  onPointerUp={() => setDragFromIdx(null)}
-                  onPointerCancel={() => setDragFromIdx(null)}
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={() => {
-                    if (dragFromIdx !== null) swapPlayersBetweenSlots(dragFromIdx, slot.slotIndex);
-                    setDragFromIdx(null);
-                  }}
-                  onClick={() => {
-                    if (dragFromIdx !== null && dragFromIdx !== slot.slotIndex) {
-                      swapPlayersBetweenSlots(dragFromIdx, slot.slotIndex);
-                      setDragFromIdx(null);
-                    } else {
-                      setSelectedSlotIdx(slot.slotIndex);
+                    if (event.pointerType === 'mouse' && event.button !== 0) return;
+                    event.preventDefault();
+                    pointerDragRef.current = {
+                      slotIndex: slot.slotIndex,
+                      pointerId: event.pointerId,
+                      startClientX: event.clientX,
+                      startClientY: event.clientY,
+                      startX: x,
+                      startY: y,
+                      hasMoved: false,
+                    };
+                    setSwapTargetIdx(null);
+                    try {
+                      event.currentTarget.setPointerCapture(event.pointerId);
+                    } catch {
+                      // Ignore environments without pointer capture support
                     }
                   }}
+                  onPointerMove={(event) => {
+                    const drag = pointerDragRef.current;
+                    if (!drag || drag.slotIndex !== slot.slotIndex || drag.pointerId !== event.pointerId || !pitchRef.current) return;
+                    const dx = event.clientX - drag.startClientX;
+                    const dy = event.clientY - drag.startClientY;
+                    if (!drag.hasMoved) {
+                      if (Math.hypot(dx, dy) < 6) return;
+                      drag.hasMoved = true;
+                      setDraggingSlotIdx(slot.slotIndex);
+                      setSelectedSlotIdx(slot.slotIndex);
+                    }
+                    const rect = pitchRef.current.getBoundingClientRect();
+                    const isGk = slot.positionLabel === 'GK';
+                    const rawNextX = drag.startX + (dx / rect.width) * 100;
+                    const rawNextY = drag.startY + (dy / rect.height) * 100;
+                    const nextX = Math.round((isGk ? Math.max(8.5, Math.min(22, rawNextX)) : Math.max(7, Math.min(93, rawNextX))) * 10) / 10;
+                    const nextY = Math.round((isGk ? Math.max(24, Math.min(76, rawNextY)) : Math.max(8, Math.min(92, rawNextY))) * 10) / 10;
+
+                    // Detect drop-swap proximity against another starter slot
+                    let nearestIdx: number | null = null;
+                    let nearestDist = 7.0;
+                    for (const other of starters) {
+                      if (other.slotIndex === slot.slotIndex) continue;
+                      const ox = phaseView === 'inPoss' ? other.inPossX : phaseView === 'outPoss' ? other.outPossX : other.baseX;
+                      const oy = phaseView === 'inPoss' ? other.inPossY : phaseView === 'outPoss' ? other.outPossY : other.baseY;
+                      const dist = Math.hypot(ox - nextX, oy - nextY);
+                      if (dist < nearestDist) {
+                        nearestDist = dist;
+                        nearestIdx = other.slotIndex;
+                      }
+                    }
+                    setSwapTargetIdx(nearestIdx);
+
+                    setDraftTactic((prev) => {
+                      const base = prev ?? savedTactic;
+                      return {
+                        ...base,
+                        slots: base.slots.map((candidate) =>
+                          candidate.slotIndex === slot.slotIndex
+                            ? phaseView === 'inPoss'
+                              ? { ...candidate, inPossX: nextX, inPossY: nextY }
+                              : phaseView === 'outPoss'
+                                ? { ...candidate, outPossX: nextX, outPossY: nextY }
+                                : { ...candidate, baseX: nextX, baseY: nextY }
+                            : candidate
+                        ),
+                      };
+                    });
+                  }}
+                  onPointerUp={(event) => {
+                    const drag = pointerDragRef.current;
+                    if (!drag || drag.slotIndex !== slot.slotIndex || drag.pointerId !== event.pointerId) return;
+                    try {
+                      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+                        event.currentTarget.releasePointerCapture(event.pointerId);
+                      }
+                    } catch {
+                      // ignore
+                    }
+                    if (!drag.hasMoved) {
+                      setSelectedSlotIdx(slot.slotIndex);
+                    } else if (swapTargetIdx !== null && swapTargetIdx !== slot.slotIndex) {
+                      // Swap players while restoring dragged slot to its original coordinates
+                      const originX = drag.startX;
+                      const originY = drag.startY;
+                      const targetIdx = swapTargetIdx;
+                      setDraftTactic((prev) => {
+                        const base = prev ?? savedTactic;
+                        const nextSlots = base.slots.map((s) => ({ ...s }));
+                        const a = nextSlots.find((s) => s.slotIndex === slot.slotIndex);
+                        const b = nextSlots.find((s) => s.slotIndex === targetIdx);
+                        if (a && b) {
+                          const tmp = a.playerId;
+                          a.playerId = b.playerId;
+                          b.playerId = tmp;
+                          if (phaseView === 'inPoss') {
+                            a.inPossX = originX;
+                            a.inPossY = originY;
+                          } else if (phaseView === 'outPoss') {
+                            a.outPossX = originX;
+                            a.outPossY = originY;
+                          } else {
+                            a.baseX = originX;
+                            a.baseY = originY;
+                          }
+                        }
+                        return { ...base, slots: nextSlots };
+                      });
+                      setSelectedSlotIdx(targetIdx);
+                      showToast('Posisi pemain ditukar.', 'info');
+                    }
+                    pointerDragRef.current = null;
+                    setDraggingSlotIdx(null);
+                    setSwapTargetIdx(null);
+                  }}
+                  onPointerCancel={(event) => {
+                    const drag = pointerDragRef.current;
+                    if (!drag || drag.slotIndex !== slot.slotIndex) return;
+                    try {
+                      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+                        event.currentTarget.releasePointerCapture(event.pointerId);
+                      }
+                    } catch {
+                      // ignore
+                    }
+                    if (drag.hasMoved) {
+                      const originX = drag.startX;
+                      const originY = drag.startY;
+                      setDraftTactic((prev) => {
+                        const base = prev ?? savedTactic;
+                        return {
+                          ...base,
+                          slots: base.slots.map((candidate) =>
+                            candidate.slotIndex === slot.slotIndex
+                              ? phaseView === 'inPoss'
+                                ? { ...candidate, inPossX: originX, inPossY: originY }
+                                : phaseView === 'outPoss'
+                                  ? { ...candidate, outPossX: originX, outPossY: originY }
+                                  : { ...candidate, baseX: originX, baseY: originY }
+                              : candidate
+                          ),
+                        };
+                      });
+                    }
+                    pointerDragRef.current = null;
+                    setDraggingSlotIdx(null);
+                    setSwapTargetIdx(null);
+                  }}
                   style={{ left: `${x}%`, top: `${y}%` }}
-                  className={`absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center transition-all duration-300 cursor-pointer group focus:outline-none ${
-                    isSelected ? 'z-20 scale-105 sm:scale-110' : 'z-10'
+                  className={`absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center touch-none select-none cursor-grab active:cursor-grabbing group focus:outline-none ${
+                    isDraggingThis
+                      ? 'z-30 scale-110 transition-none'
+                      : isSwapTarget
+                        ? 'z-25 scale-110 transition-transform duration-150'
+                        : isSelected
+                          ? 'z-20 scale-105 sm:scale-110 transition-[left,top,transform] duration-200'
+                          : 'z-10 transition-[left,top,transform] duration-200'
                   }`}
                 >
                   <div
@@ -321,7 +452,13 @@ export function TacticsView() {
                       slot.positionLabel === 'GK'
                         ? 'bg-amber-500 text-slate-950 border-white'
                         : 'bg-slate-950/90 text-white border-emerald-400'
-                    } ${isSelected ? 'ring-2 ring-white ring-offset-1 sm:ring-offset-2 ring-offset-emerald-800' : ''}`}
+                    } ${
+                      isSwapTarget
+                        ? 'ring-2 ring-amber-400 ring-offset-2 ring-offset-emerald-800'
+                        : isSelected
+                          ? 'ring-2 ring-white ring-offset-1 sm:ring-offset-2 ring-offset-emerald-800'
+                          : ''
+                    }`}
                   >
                     {p ? (
                       <EntityPhoto
@@ -358,10 +495,8 @@ export function TacticsView() {
                   <button
                     key={slot.slotIndex}
                     type="button"
-                    draggable
-                    onDragStart={() => setDragFromIdx(slot.slotIndex)}
-                    onClick={() => swapPlayersBetweenSlots(selectedSlotIdx, slot.slotIndex)}
                     className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-emerald-500 flex items-center justify-between text-xs text-left cursor-pointer"
+                    onClick={() => swapPlayersBetweenSlots(selectedSlotIdx, slot.slotIndex)}
                   >
                     <span className="flex items-center gap-2 truncate font-medium">
                       <EntityPhoto career={career} kind="face" canonicalId={p.canonicalId} name={p.name} size={26} />

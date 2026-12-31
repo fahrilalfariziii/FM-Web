@@ -450,81 +450,79 @@ function pickCommentary(
 ): string {
   const banks: Partial<Record<MatchEventType, string[]>> = {
     goal: [
-      `GOL! ${actor} menuntaskan peluang dengan dingin untuk ${team}!`,
-      `GOL INDAH! ${actor} melepaskan tembakan keras yang tak terbendung bagi ${team}!`,
-      `JARING BERGETAR! ${actor} membawa ${team} bersorak lewat penyelesaian klinis${extra ? ` hasil umpan ${extra}` : ''}.`,
-      `GOL! Pergerakan apik ${team} diakhiri sepakan akurat ${actor}${extra ? ` (assist: ${extra})` : ''}!`,
+      `GOL! ${actor} (${team})${extra ? ` · assist ${extra}` : ''}.`,
+      `GOL! Sepakan tajam ${actor} jebol gawang!`,
+      `GOL! ${team} unggul lewat ${actor}.`,
     ],
     penalty_scored: [
-      `GOL PENALTI! ${actor} sukses mengecoh kiper untuk ${team}.`,
-      `Eksekusi tenang dari titik putih oleh ${actor}! ${team} mencetak gol.`,
+      `GOL PENALTI! ${actor} (${team}) sukses.`,
+      `PENALTI! ${actor} taklukkan kiper.`,
     ],
     penalty_missed: [
-      `PENALTI GAGAL! Tembakan ${actor} berhasil ditepis kiper!`,
-      `Peluang emas terbuang! Penalti ${actor} diamankan kiper lawan.`,
+      `PENALTI GAGAL! ${actor} ditepis kiper.`,
+      `GAGAL! Penalti ${actor} meleset.`,
     ],
     shot_saved: [
-      `Penyelamatan gemilang! Sepakan ${actor} ditepis dengan refleks cepat.`,
-      `${actor} mengancam gawang lawan, tetapi kiper berhasil mengamankan bola.`,
+      `Tembakan ${actor} ditepis kiper.`,
+      `Peluang ${actor}, diamankan kiper.`,
     ],
     shot_missed: [
-      `Tembakan ${actor} masih melebar di sisi tiang gawang.`,
-      `${actor} mencoba peruntungan dari ${extra ?? 'area penalti'}, bola melambung tipis.`,
+      `Sepakan ${actor} melebar.`,
+      `${actor} menembak tipis di atas mistar.`,
     ],
     shot_blocked: [
-      `Sepakan ${actor} diblok bek lawan dengan tekel berani.`,
-      `Tembakan ${actor} terhenti di badan pemain bertahan ${team}.`,
+      `Tembakan ${actor} diblok bek.`,
+      `Blok penting hadang sepakan ${actor}.`,
     ],
     yellow_card: [
-      `Kartu kuning untuk ${actor} (${team}) akibat pelanggaran taktis.`,
-      `Wasit mencabut kartu kuning untuk ${actor} setelah menghentikan serangan balik.`,
+      `Kartu kuning: ${actor} (${team}).`,
     ],
     red_card: [
-      `KARTU MERAH! ${actor} (${team}) diusir keluar lapangan! Situasi berubah drastis.`,
+      `KARTU MERAH! ${actor} (${team}) diusir!`,
     ],
     corner: [
-      `Tendangan sudut untuk ${team}. Pemain tinggi mulai maju ke kotak penalti.`,
+      `Sepak pojok untuk ${team}.`,
     ],
     free_kick: [
-      `Tendangan bebas untuk ${team} di area berbahaya.`,
+      `Tendangan bebas untuk ${team}.`,
     ],
-    throw_in: [`Lemparan ke dalam untuk ${team}.`],
-    goal_kick: [`Tendangan gawang untuk ${team}.`],
+    throw_in: [`Lemparan dalam: ${team}.`],
+    goal_kick: [`Tendangan gawang: ${team}.`],
     offside: [
-      `Bendera hakim garis terangkat! ${actor} (${team}) terjebak offside.`,
+      `Offside: ${actor} (${team}).`,
     ],
     var_review: [
-      `VAR memeriksa insiden di kotak penalti... ${extra ?? 'Keputusan wasit tetap sah.'}`,
+      `VAR: ${extra ?? 'Keputusan wasit tetap sah.'}`,
     ],
     injury: [
-      `${actor} (${team}) tampak kesakitan setelah duel fisik (${extra ?? 'membutuhkan perawatan'}).`,
+      `Cedera: ${actor} (${team})${extra ? ` · ${extra}` : ''}.`,
     ],
     foul: [
-      `Pelanggaran dilakukan oleh ${actor} (${team}) di area tengah lapangan.`,
+      `Pelanggaran oleh ${actor} (${team}).`,
     ],
-    advantage: [`Wasit memberi keuntungan bermain setelah pelanggaran ${actor} (${team}).`],
-    substitution: [` pergantian ${team}: ${actor} masuk${extra ? ` menggantikan ${extra}` : ''}.`],
-    pass: [`${actor} (${team}) mengalirkan bola.`],
-    through_ball: [`${actor} (${team}) melepas umpan terobosan.`],
-    cross: [`${actor} (${team}) mengirim umpan silang ke kotak penalti.`],
-    dribble: [`${actor} (${team}) menggiring bola melewati lawan.`],
-    tackle: [`${actor} (${team}) merebut bola dengan tekel bersih.`],
-    interception: [`${actor} (${team}) memotong umpan lawan.`],
-    clearance: [`${actor} (${team}) menyapu bola jauh dari area bahaya.`],
-    duel: [`${actor} (${team}) memenangkan duel udara.`],
-    rebound: [`Bola rebound jatuh di depan ${actor} (${team})!`],
-    stoppage_time: [`Tambahan waktu: +${extra ?? '2'} menit.`],
+    advantage: [`Advantage untuk ${team}.`],
+    substitution: [`Masuk: ${actor} (${team})${extra ? ` mengganti ${extra}` : ''}.`],
+    pass: [`Umpan ${actor} (${team}).`],
+    through_ball: [`Umpan terobosan ${actor}!`],
+    cross: [`Umpan silang ${actor} (${team}).`],
+    dribble: [`${actor} menusuk lewat dribel.`],
+    tackle: [`Tekel bersih ${actor}.`],
+    interception: [`${actor} memotong bola.`],
+    clearance: [`Sapuan ${actor} (${team}).`],
+    duel: [`${actor} menang duel udara.`],
+    rebound: [`Bola rebound disambar ${actor}!`],
+    stoppage_time: [`Tambahan waktu +${extra ?? '2'} menit.`],
   };
-  if (type === 'kickoff') return `Kick-off! ${extra ?? team}.`;
-  if (type === 'halftime') return `Turun minum! Skor sementara ${extra ?? ''}.`;
-  if (type === 'fulltime') return `Peluit panjang berbunyi! Hasil akhir ${extra ?? ''}.`;
-  if (type === 'extratime') return 'Skor imbang! Pertandingan dilanjutkan ke babak perpanjangan waktu.';
-  if (type === 'shootout') return extra ?? 'Adu penalti!';
-  if (type === 'own_goal') return `GOL BUNUH DIRI! ${actor} (${team}) mencetak gol ke gawang sendiri.`;
-  if (type === 'substitution') return extra ?? `${team}: pergantian pemain.`;
+  if (type === 'kickoff') return `Kick-off: ${extra ?? team}.`;
+  if (type === 'halftime') return `Babak 1 usai (${extra ?? ''}).`;
+  if (type === 'fulltime') return `Laga berakhir (${extra ?? ''}).`;
+  if (type === 'extratime') return 'Lanjut perpanjangan waktu.';
+  if (type === 'shootout') return extra ?? 'Adu penalti dimulai.';
+  if (type === 'own_goal') return `GOL BUNUH DIRI: ${actor} (${team}).`;
+  if (type === 'substitution') return extra ?? `Pergantian ${team}.`;
   const options = banks[type];
   if (options && options.length > 0) return rng.pick(options);
-  return `${team}: aksi dari ${actor}.`;
+  return `${team}: ${actor}.`;
 }
 
 const PHASE_PULL: Record<MatchKeyframe['phase'], number> = {
@@ -588,20 +586,27 @@ function buildKeyframePlayers(
       }
 
       x += (ballX - 50) * pull;
-      y += (ballY - 50) * 0.24;
+      y += (ballY - 50) * 0.28;
       if (snap.actorId === sp.id) {
-        x = x * 0.25 + ballX * 0.75;
-        y = y * 0.25 + ballY * 0.75;
+        x = x * 0.16 + ballX * 0.84;
+        y = y * 0.16 + ballY * 0.84;
       } else if (snap.targetId === sp.id) {
-        x = x * 0.55 + ballX * 0.45;
-        y = y * 0.55 + ballY * 0.45;
+        x = x * 0.48 + ballX * 0.52;
+        y = y * 0.48 + ballY * 0.52;
+      } else if (!inPoss) {
+        // Gentle pressing / compact shifting toward the ball
+        const dist = Math.hypot(x - ballX, y - ballY);
+        if (dist < 24) {
+          x = x * 0.72 + ballX * 0.28;
+          y = y * 0.72 + ballY * 0.28;
+        }
       }
       if (snap.phase === 'celebration') {
-        x = x * 0.35 + ballX * 0.65 + kfRng.float(-4, 4);
-        y = y * 0.35 + ballY * 0.65 + kfRng.float(-4, 4);
+        x = x * 0.35 + ballX * 0.65 + kfRng.float(-2.8, 2.8);
+        y = y * 0.35 + ballY * 0.65 + kfRng.float(-2.8, 2.8);
       } else {
-        x += kfRng.float(-2.4, 2.4);
-        y += kfRng.float(-2.2, 2.2);
+        x += kfRng.float(-0.85, 0.85);
+        y += kfRng.float(-0.75, 0.75);
       }
       return {
         id: sp.id,

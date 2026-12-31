@@ -11,6 +11,7 @@ import {
   ensurePromotionPlayoffFixtures,
   getFixtureWinnerClubId,
   resolveNewsChoice,
+  simulateDueAiFixtures,
   simulateInternationalFixture,
   hostCommunityEvent,
   renewStaffContract,
@@ -18,9 +19,9 @@ import {
   toggleNationalCallup,
   forceBoardSale,
 } from '../careerEngine';
-import { evaluateClubTransferOffer, evaluateAgentContractOffer, finalizeTransfer, processAiTransferActivity, resolveLoanOption, createScoutingAssignment, processScoutingAssignments } from '../transferEngine';
+import { ensureTransferMarketListings, evaluateClubTransferOffer, evaluateAgentContractOffer, finalizeTransfer, processAiTransferActivity, resolveLoanOption, createScoutingAssignment, processScoutingAssignments } from '../transferEngine';
 import { OptionFileSchema, computeChecksum } from '../schemas';
-import { calculateFfpStatus, reallocateBudget, recordTransaction, processWeeklyClubFinances, processWeeklyFinancialSanctions } from '../financeEngine';
+import { calculateFfpStatus, getFacilityLevelSpec, getFacilityUpgradeDelta, reallocateBudget, recordTransaction, processWeeklyClubFinances, processWeeklyFinancialSanctions } from '../financeEngine';
 import {
   applyContractRenewal,
   calculateAnnualWage,
@@ -1334,6 +1335,123 @@ test('tactical instructions measurably influence match events and VAR respects t
     assert.equal(out.report.varDecisions, 0);
   }
 });
+
+test('simulateDueAiFixtures and advanceWeek update AI club matches and standings', () => {
+  const career = makeTestCareer();
+  const league = career.leagues.find((l) => l.id === career.userLeagueId)!;
+
+  // Advance to first user matchday
+  const step1 = advanceWeek(career);
+  assert.ok(step1.userMatchReady, 'should pause on matchday 1 user fixture');
+  const fx1 = step1.userMatchReady!;
+
+  // User plays matchday 1 fixture
+  const h1 = career.clubs.find((c) => c.id === fx1.homeClubId)!;
+  const a1 = career.clubs.find((c) => c.id === fx1.awayClubId)!;
+  const out1 = simulateMatch({
+    fixture: fx1,
+    homeClub: h1,
+    awayClub: a1,
+    homePlayers: career.players.filter((p) => p.clubId === h1.id),
+    awayPlayers: career.players.filter((p) => p.clubId === a1.id),
+    generateKeyframes: false,
+    knockout: isKnockoutFixture(fx1),
+  });
+  applyMatchResultToCareer(career, fx1, out1);
+
+  // Immediately run same-day AI fixtures just like playInstantMatch/commitLiveMatchResult
+  const aiPlayed = simulateDueAiFixtures(career, fx1.date, fx1.id);
+  assert.ok(aiPlayed > 0, 'other clubs playing on matchday 1 should be simulated');
+
+  const tableAfterMd1 = computeStandings(league, career.clubs, career.fixtures, career.season);
+  const clubsWithPlayed = tableAfterMd1.filter((r) => r.played >= 1);
+  assert.equal(clubsWithPlayed.length, tableAfterMd1.length, 'every club in user league should have played matchday 1');
+  const totalPoints = tableAfterMd1.reduce((acc, r) => acc + r.points, 0);
+  assert.ok(totalPoints > 3, 'standings points should include AI matches beyond user match');
+
+  // Even if an older save skipped AI simulation on matchday 1, advancing to matchday 2 catches them up
+  const careerLag = makeTestCareer();
+  const md1User = careerLag.fixtures.find(
+    (f) => f.competitionId === league.id && f.matchday === 1 && (f.homeClubId === careerLag.userClubId || f.awayClubId === careerLag.userClubId)
+  )!;
+  md1User.played = true;
+  md1User.homeScore = 1;
+  md1User.awayScore = 0;
+  careerLag.currentDate = md1User.date;
+  const step2 = advanceWeek(careerLag);
+  assert.ok(step2.userMatchReady, 'should pause on matchday 2');
+  assert.ok(step2.matchesPlayed > 0, 'advanceWeek should catch up overdue AI matches before matchday 2');
+  const tableLag = computeStandings(league, careerLag.clubs, careerLag.fixtures, careerLag.season);
+  assert.ok(tableLag.every((r) => r.played >= 1), 'overdue AI clubs should be caught up in standings');
+});
+
+test('applyOptionFilePatch syncs renamed club names to unplayed fixtures', () => {
+  const career = makeTestCareer();
+  const targetClub = career.clubs.find((c) => c.id === career.userClubId)!;
+  const unplayed = career.fixtures.find(
+    (f) => !f.played && (f.homeClubId === targetClub.id || f.awayClubId === targetClub.id)
+  )!;
+  assert.ok(unplayed, 'should have at least one unplayed fixture for user club');
+
+  applyOptionFilePatch(career, {
+    id: 'p-rename',
+    name: 'Rename Patch',
+    type: 'delta_patch',
+    version: '1.0.0',
+    author: 'Tester',
+    description: '',
+    enabled: true,
+    priority: 1,
+    appliedAt: career.currentDate,
+    summary: 'rename test',
+    changesCount: 0,
+    payload: { clubs: [{ canonicalId: targetClub.canonicalId, name: 'Garuda Nusantara FC' }] },
+    conflicts: [],
+  });
+
+  if (unplayed.homeClubId === targetClub.id) {
+    assert.equal(unplayed.homeName, 'Garuda Nusantara FC');
+  } else {
+    assert.equal(unplayed.awayName, 'Garuda Nusantara FC');
+  }
+});
+
+test('new careers populate AI transfer-listed, loan-listed, and free agent players', () => {
+  const career = makeTestCareer();
+  const forSale = career.players.filter((p) => p.clubId !== null && p.clubId !== career.userClubId && p.transferListed);
+  const forLoan = career.players.filter((p) => p.clubId !== null && p.clubId !== career.userClubId && p.loanListed);
+  const freeAgents = career.players.filter((p) => p.clubId === null);
+
+  assert.ok(forSale.length >= 10, `expected populated transfer list, got ${forSale.length}`);
+  assert.ok(forLoan.length >= 5, `expected populated loan list, got ${forLoan.length}`);
+  assert.ok(freeAgents.length >= 10, `expected populated free agent pool, got ${freeAgents.length}`);
+
+  // Healing older saves with cleared listings
+  for (const p of career.players) {
+    p.transferListed = false;
+    p.loanListed = false;
+  }
+  const healed = ensureTransferMarketListings(career);
+  assert.ok(healed > 0, 'should repopulate listings on dry saves');
+  assert.ok(career.players.some((p) => p.clubId !== career.userClubId && p.transferListed));
+});
+
+test('facility level 1-10 specs provide distinct unlocks and numeric upgrade deltas', () => {
+  const career = makeTestCareer();
+  const club = career.clubs.find((c) => c.id === career.userClubId)!;
+  const st1 = getFacilityLevelSpec('stadium', 1, club);
+  const st2 = getFacilityLevelSpec('stadium', 2, club);
+  assert.notEqual(st1.unlocks, st2.unlocks);
+  const delta = getFacilityUpgradeDelta('stadium', 1, club);
+  assert.ok(delta.some((d) => d.includes('4.500') || d.includes('4,500')), 'stadium upgrade should clearly state +4500 seats');
+
+  const tr1 = getFacilityLevelSpec('training', 1);
+  const tr5 = getFacilityLevelSpec('training', 5);
+  assert.notEqual(tr1.primaryStatValue, tr5.primaryStatValue);
+  assert.notEqual(tr1.unlocks, tr5.unlocks);
+});
+
+
 
 
 

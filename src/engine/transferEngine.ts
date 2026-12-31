@@ -352,9 +352,64 @@ export function processScoutingAssignments(state: CareerState, rng: SeededRng): 
 const POSITION_GROUPS = ['GK', 'DEF', 'MID', 'FWD'] as const;
 const MIN_GROUP_DEPTH: Record<(typeof POSITION_GROUPS)[number], number> = { GK: 2, DEF: 6, MID: 6, FWD: 4 };
 
+/**
+ * Populates realistic transfer-listed and loan-listed players across AI clubs so the
+ * transfer market is alive from Day 1 and heals older saves with zero listed players.
+ */
+export function ensureTransferMarketListings(state: CareerState, providedRng?: SeededRng): number {
+  const rng = providedRng ?? new SeededRng(SeededRng.combine(state.masterSeed, 'market-list', state.season, state.currentWeek));
+  let updated = 0;
+
+  for (const club of state.clubs) {
+    if (club.id === state.userClubId) continue;
+    const squad = state.players.filter((p) => p.clubId === club.id && !p.retirementPlanned && !p.isOnLoan);
+    if (squad.length < 14) continue;
+
+    const currentForSale = squad.filter((p) => p.transferListed).length;
+    const currentForLoan = squad.filter((p) => p.loanListed).length;
+
+    // Target 2-3 players for sale per AI club (preferring surplus, older, or unhappy players)
+    if (currentForSale < 2) {
+      const saleCandidates = squad
+        .filter((p) => !p.transferListed && !p.loanListed && !p.isYouth && p.squadRole !== 'star')
+        .sort((a, b) => {
+          const scoreA = (a.happiness < 65 ? 25 : 0) + (a.age >= 28 ? 18 : 0) + (a.squadRole === 'fringe' ? 20 : a.squadRole === 'squad' ? 10 : 0) - a.currentAbility * 0.2;
+          const scoreB = (b.happiness < 65 ? 25 : 0) + (b.age >= 28 ? 18 : 0) + (b.squadRole === 'fringe' ? 20 : b.squadRole === 'squad' ? 10 : 0) - b.currentAbility * 0.2;
+          return scoreB - scoreA;
+        })
+        .slice(0, 6);
+
+      const picks = rng.shuffle(saleCandidates).slice(0, Math.min(3 - currentForSale, saleCandidates.length));
+      for (const p of picks) {
+        p.transferListed = true;
+        p.askingPrice = Math.max(25_000, Math.round(p.marketValue * rng.float(0.8, 0.96)));
+        updated++;
+      }
+    }
+
+    // Target 1-2 young prospects available for loan per AI club
+    if (currentForLoan < 1) {
+      const loanCandidates = squad
+        .filter((p) => !p.transferListed && !p.loanListed && p.age <= 22 && !['star', 'important'].includes(p.squadRole))
+        .sort((a, b) => b.potentialAbility - a.potentialAbility)
+        .slice(0, 5);
+      const loanPicks = rng.shuffle(loanCandidates).slice(0, Math.min(2 - currentForLoan, loanCandidates.length));
+      for (const p of loanPicks) {
+        p.loanListed = true;
+        updated++;
+      }
+    }
+  }
+
+  return updated;
+}
+
 export function processAiTransferActivity(state: CareerState, rng: SeededRng): void {
-  // shortcut: one AI transfer per week max, upgrade to per-club transfer budgets and multiple deals in Phase 3
-  if (!rng.chance(0.45)) return;
+  // Keep transfer/loan market refreshed weekly across AI clubs
+  if (rng.chance(0.35)) {
+    ensureTransferMarketListings(state, rng);
+  }
+  if (!rng.chance(0.65)) return;
 
   const month = parseInt(state.currentDate.slice(5, 7), 10);
   const aiClubs = state.clubs.filter((c) => {

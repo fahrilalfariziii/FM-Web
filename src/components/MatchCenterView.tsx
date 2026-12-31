@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FastForward, Pause, Play, Eye, ZoomIn, Zap } from 'lucide-react';
+import { FastForward, Pause, Play, ZoomIn, Zap } from 'lucide-react';
 import { useGameStore } from '../store/useGameStore';
 import { computeTeamStatsFromEvents, simulateMatch } from '../engine/matchEngine';
 import { isKnockoutFixture } from '../engine/competitionEngine';
@@ -13,11 +13,106 @@ import { getClubAssetUrl } from '../utils/assets';
 
 type ViewMode = 'full' | 'extended' | 'key' | 'commentary';
 
-const DETAIL_DEFAULTS: Record<'full' | 'balanced' | 'fast', { speed: 0 | 1 | 2 | 4; viewMode: ViewMode }> = {
+type SpeedOption = 0 | 1 | 2 | 4 | 8;
+
+const DETAIL_DEFAULTS: Record<'full' | 'balanced' | 'fast', { speed: SpeedOption; viewMode: ViewMode }> = {
   full: { speed: 1, viewMode: 'full' },
-  balanced: { speed: 2, viewMode: 'extended' },
-  fast: { speed: 4, viewMode: 'key' },
+  balanced: { speed: 1, viewMode: 'extended' },
+  fast: { speed: 2, viewMode: 'key' },
 };
+
+// Monotonic match timeline seconds (90' = 5400s, +stoppage/ET) so clock never jumps/stalls on dense events
+interface TimelinePoint {
+  timeSec: number;
+  minute: number;
+  second: number;
+  isStoppage: boolean;
+  stoppageMin: number;
+  isHalftime: boolean;
+  isFulltime: boolean;
+}
+
+function buildKeyframeTimeline(keyframes: MatchKeyframe[]): TimelinePoint[] {
+  const points: TimelinePoint[] = [];
+  let prev = 0;
+  for (let i = 0; i < keyframes.length; i++) {
+    const kf = keyframes[i];
+    const isHalftime = kf.eventType === 'halftime';
+    const isFulltime = kf.eventType === 'fulltime';
+    const rawMin = Math.max(0, kf.minute);
+    const rawSec = Math.max(0, kf.second);
+
+    // Detect stoppage time encoded as minute 45/90 with second >= 60
+    const isFirstHalfStoppage = rawMin === 45 && rawSec >= 60 && rawSec < 200;
+    const isSecondHalfStoppage = rawMin === 90 && rawSec >= 60 && rawSec < 200;
+    const isStoppage = isFirstHalfStoppage || isSecondHalfStoppage;
+    const stoppageMin = isStoppage ? Math.max(1, Math.floor((rawSec - 60) / 20) + 1) : 0;
+
+    let tSec: number;
+    if (rawMin <= 45 && !isFirstHalfStoppage && !isHalftime) {
+      tSec = (rawMin - 1) * 60 + Math.min(59, rawSec);
+    } else if (isFirstHalfStoppage || isHalftime) {
+      tSec = 45 * 60 + Math.min(240, rawSec - 55);
+    } else if (rawMin <= 90 && !isSecondHalfStoppage && !isFulltime) {
+      tSec = 45 * 60 + 250 + (rawMin - 46) * 60 + Math.min(59, rawSec);
+    } else if (isSecondHalfStoppage) {
+      tSec = 90 * 60 + 250 + Math.min(360, rawSec - 55);
+    } else if (rawMin > 90 && !isFulltime) {
+      tSec = 90 * 60 + 620 + (rawMin - 91) * 60 + Math.min(59, rawSec);
+    } else {
+      tSec = Math.max(prev + 2, 90 * 60 + 620);
+    }
+
+    if (i > 0 && tSec <= prev) tSec = prev + 2;
+    prev = tSec;
+    points.push({
+      timeSec: tSec,
+      minute: kf.minute,
+      second: kf.second,
+      isStoppage,
+      stoppageMin,
+      isHalftime,
+      isFulltime,
+    });
+  }
+  return points;
+}
+
+function eventOrderKey(minute: number, second: number): number {
+  return minute * 1000 + Math.min(999, second);
+}
+
+function isGoalForSide(type: string, eventTeam: string, side: 'home' | 'away'): boolean {
+  if (type === 'goal' || type === 'penalty_scored') return eventTeam === side;
+  if (type === 'own_goal') return eventTeam !== side;
+  return false;
+}
+
+function formatMatchClock(clock: { minute: number; second: number; isStoppage: boolean; stoppageMin: number; isHalftime: boolean; isFulltime: boolean }): string {
+  if (clock.isHalftime) return 'HT';
+  if (clock.isFulltime) return 'FT';
+  if (clock.isStoppage) return `${clock.minute}+${clock.stoppageMin}'`;
+  const mm = String(Math.max(0, clock.minute)).padStart(2, '0');
+  const ss = String(Math.max(0, Math.min(59, Math.floor(clock.second)))).padStart(2, '0');
+  return `${mm}:${ss}`;
+}
+
+function compactTickerText(text: string): string {
+  const cleaned = text.trim();
+  if (cleaned.length <= 72) return cleaned;
+  const shortened = cleaned
+    .replace(/^Penyelamatan gemilang!\s*/i, '')
+    .replace(/^JARING BERGETAR!\s*/i, 'GOL! ')
+    .replace(/^Peluit panjang berbunyi!\s*/i, '')
+    .replace(/^Turun minum!\s*/i, '')
+    .replace(/^Bendera hakim garis terangkat!\s*/i, '')
+    .replace(/^Wasit mencabut kartu kuning untuk\s*/i, 'Kartu kuning: ');
+  if (shortened.length <= 76) return shortened;
+  return `${shortened.slice(0, 72).trimEnd()}…`;
+}
+
+// 1x = ~135 real seconds for a 90' match (~42 match sec / real sec)
+const MATCH_SEC_PER_REAL_SEC = 42;
 
 export function MatchCenterView() {
   const {
@@ -29,17 +124,28 @@ export function MatchCenterView() {
     playInstantMatch,
     commitLiveMatchResult,
     setActiveView,
+    showToast,
   } = useGameStore();
 
   const detailDefaults = DETAIL_DEFAULTS[settings.simDetail] ?? DETAIL_DEFAULTS.balanced;
   const [mode, setMode] = useState<'pre' | 'live' | 'replay' | 'report'>('pre');
-  const [speed, setSpeed] = useState<0 | 1 | 2 | 4>(detailDefaults.speed);
+  const [speed, setSpeed] = useState<SpeedOption>(detailDefaults.speed);
   const [viewMode, setViewMode] = useState<ViewMode>(detailDefaults.viewMode);
-  const [showShape, setShowShape] = useState(true);
   const [zoomFollowBall, setZoomFollowBall] = useState(false);
+  const [halftimePaused, setHalftimePaused] = useState(false);
+  const [resumeSpeedAfterHt, setResumeSpeedAfterHt] = useState<SpeedOption>(detailDefaults.speed || 1);
   const [teamTalkBonus, setTeamTalkBonus] = useState(0.03);
   const [liveSim, setLiveSim] = useState<ReturnType<typeof simulateMatch> | null>(null);
-  const [displayMinute, setDisplayMinute] = useState(0);
+  const [clockState, setClockState] = useState({
+    minute: 0,
+    second: 0,
+    isStoppage: false,
+    stoppageMin: 0,
+    isHalftime: false,
+    isFulltime: false,
+  });
+  const displayMinute = clockState.minute;
+  const displaySecond = clockState.second;
   const [liveDecisionOpen, setLiveDecisionOpen] = useState<'sub' | 'talk' | 'tactic' | null>(null);
   const [liveSubOut, setLiveSubOut] = useState('');
   const [liveSubIn, setLiveSubIn] = useState('');
@@ -53,7 +159,11 @@ export function MatchCenterView() {
   const [liveTeamTalk, setLiveTeamTalk] = useState(teamTalkBonus);
 
   const frameFloatRef = useRef(0);
+  const matchTimeRef = useRef(0);
+  const lastClockUiRef = useRef(0);
   const lastGoalRef = useRef(0);
+  const halftimeReachedRef = useRef(false);
+  const finishedRef = useRef(false);
 
   const fixture: MatchFixture | undefined = useMemo(() => {
     if (!career) return undefined;
@@ -87,43 +197,109 @@ export function MatchCenterView() {
     }
   }, [fixture?.id, fixture?.played, activeRoute]);
 
-  // Playback loop advancing frameFloatRef smoothly for live and replay modes
+  // Playback loop advancing smoothly along actual match timeline seconds
   useEffect(() => {
     if ((mode !== 'live' && mode !== 'replay') || !fixture) return;
     const sim = mode === 'live' ? liveSim : null;
     const keyframes = mode === 'live' ? sim?.keyframes : fixture.keyframes;
     const events = mode === 'live' ? sim?.events : fixture.events;
     if (!keyframes || keyframes.length === 0) return;
-    const kfCount = keyframes.length;
+
+    const timeline = buildKeyframeTimeline(keyframes);
+    const totalTime = timeline[timeline.length - 1]?.timeSec ?? 5400;
     const evList = events ?? [];
 
     let rafId = 0;
     let lastTs = performance.now();
 
+    const findFrameForTime = (tSec: number): number => {
+      if (tSec <= timeline[0].timeSec) return 0;
+      const lastIdx = timeline.length - 1;
+      if (tSec >= timeline[lastIdx].timeSec) return lastIdx;
+      let lo = 0;
+      let hi = lastIdx;
+      while (lo + 1 < hi) {
+        const mid = (lo + hi) >> 1;
+        if (timeline[mid].timeSec <= tSec) lo = mid;
+        else hi = mid;
+      }
+      const span = Math.max(0.001, timeline[hi].timeSec - timeline[lo].timeSec);
+      return lo + Math.min(1, Math.max(0, (tSec - timeline[lo].timeSec) / span));
+    };
+
     const tick = (now: number) => {
-      const dt = Math.min(0.05, (now - lastTs) / 1000);
+      const dt = Math.min(0.05, Math.max(0, (now - lastTs) / 1000));
       lastTs = now;
 
-      if (speed > 0) {
-        // ~1x plays full match in ~45s; 4x in ~11s
-        const baseFramesPerSec = kfCount / 45;
-        frameFloatRef.current = Math.min(kfCount - 1, frameFloatRef.current + dt * baseFramesPerSec * speed);
-        const idx = Math.floor(frameFloatRef.current);
-        const kf = keyframes[idx];
-        if (kf && kf.minute !== displayMinute) {
-          setDisplayMinute(kf.minute);
-          const gCount = evList.filter((e) => e.minute <= kf.minute && (e.type === 'goal' || e.type === 'penalty_scored')).length;
-          if (gCount > lastGoalRef.current) {
-            lastGoalRef.current = gCount;
-            playSfx('goal', settings.audioEnabled);
-          }
+      if (speed > 0 && !finishedRef.current) {
+        matchTimeRef.current = Math.min(totalTime, matchTimeRef.current + dt * MATCH_SEC_PER_REAL_SEC * speed);
+        const fIdx = findFrameForTime(matchTimeRef.current);
+        frameFloatRef.current = fIdx;
+        const idx = Math.floor(fIdx);
+        const tp = timeline[idx];
+        const nextTp = timeline[Math.min(timeline.length - 1, idx + 1)];
+
+        // Smooth sub-minute seconds interpolation between keyframes during regular play
+        let dispMin = tp.minute;
+        let dispSec = tp.second;
+        if (!tp.isStoppage && !tp.isHalftime && !tp.isFulltime && nextTp && nextTp.minute === tp.minute && nextTp.second >= tp.second) {
+          const frac = fIdx - idx;
+          dispSec = Math.min(59, Math.floor(tp.second + (nextTp.second - tp.second) * frac));
+        } else if (!tp.isStoppage && !tp.isHalftime && !tp.isFulltime && nextTp && nextTp.minute === tp.minute + 1) {
+          const frac = fIdx - idx;
+          dispSec = Math.min(59, Math.floor(frac * 59));
         }
-        if (frameFloatRef.current >= kfCount - 1) {
+
+        const keyNow = eventOrderKey(dispMin, dispSec);
+        const gCount = evList.filter(
+          (e) =>
+            eventOrderKey(e.minute, e.second) <= keyNow &&
+            (isGoalForSide(e.type, e.team, 'home') || isGoalForSide(e.type, e.team, 'away'))
+        ).length;
+        if (gCount > lastGoalRef.current) {
+          lastGoalRef.current = gCount;
+          playSfx('goal', settings.audioEnabled);
+        }
+
+        // Pause automatically at Halftime during live matches so manager can adjust tactics & subs
+        if (mode === 'live' && tp.isHalftime && !halftimeReachedRef.current) {
+          halftimeReachedRef.current = true;
+          setResumeSpeedAfterHt(speed > 0 ? speed : 1);
+          setSpeed(0);
+          setHalftimePaused(true);
+          setClockState({
+            minute: 45,
+            second: 0,
+            isStoppage: false,
+            stoppageMin: 0,
+            isHalftime: true,
+            isFulltime: false,
+          });
+          playSfx('whistle', settings.audioEnabled);
+          return;
+        }
+
+        if (now - lastClockUiRef.current >= 120 || matchTimeRef.current >= totalTime) {
+          lastClockUiRef.current = now;
+          setClockState({
+            minute: dispMin,
+            second: dispSec,
+            isStoppage: tp.isStoppage,
+            stoppageMin: tp.stoppageMin,
+            isHalftime: tp.isHalftime,
+            isFulltime: tp.isFulltime || matchTimeRef.current >= totalTime,
+          });
+        }
+
+        if (matchTimeRef.current >= totalTime) {
+          finishedRef.current = true;
           if (mode === 'live' && sim) {
-            commitLiveMatchResult(fixture.id, sim).then(() => {
+            void commitLiveMatchResult(fixture.id, sim).then(() => {
               playSfx('whistle', settings.audioEnabled);
               setMode('report');
             });
+          } else {
+            setSpeed(0);
           }
           return;
         }
@@ -133,7 +309,7 @@ export function MatchCenterView() {
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [mode, liveSim, speed, fixture, displayMinute, commitLiveMatchResult, settings.audioEnabled]);
+  }, [mode, liveSim, speed, fixture, commitLiveMatchResult, settings.audioEnabled]);
 
   useEffect(() => {
     if (mode !== 'live') return;
@@ -185,9 +361,15 @@ export function MatchCenterView() {
   const userSide = userClub?.id === homeClub.id ? 'home' : userClub?.id === awayClub.id ? 'away' : null;
   const userTactic = career.tactics.find((t) => t.id === liveTacticId) ?? activeTac;
   const startingIds = new Set((userTactic?.slots ?? []).slice(0, 11).map((slot) => slot.playerId).filter(Boolean));
+  const subbedOutIds = new Set(liveSubstitutions.filter((s) => s.side === userSide).map((s) => s.outPlayerId));
+  const subbedInIds = new Set(liveSubstitutions.filter((s) => s.side === userSide).map((s) => s.inPlayerId));
   const userPlayers = career.players.filter((p) => p.clubId === career.userClubId);
-  const liveStartingPlayers = userPlayers.filter((p) => startingIds.has(p.id));
-  const liveBenchPlayers = userPlayers.filter((p) => !startingIds.has(p.id) && !p.injury);
+  const liveStartingPlayers = userPlayers.filter(
+    (p) => (startingIds.has(p.id) && !subbedOutIds.has(p.id)) || subbedInIds.has(p.id)
+  );
+  const liveBenchPlayers = userPlayers.filter(
+    (p) => !startingIds.has(p.id) && !subbedInIds.has(p.id) && !subbedOutIds.has(p.id) && !p.injury && p.suspendedMatches <= 0
+  );
 
   const startLiveMatch = () => {
     const hPlayers = career.players.filter((p) => p.clubId === homeClub.id);
@@ -206,8 +388,13 @@ export function MatchCenterView() {
       knockout: isKnockoutFixture(fixture),
     });
     frameFloatRef.current = 0;
+    matchTimeRef.current = 0;
+    lastClockUiRef.current = 0;
     lastGoalRef.current = 0;
-    setDisplayMinute(1);
+    halftimeReachedRef.current = false;
+    finishedRef.current = false;
+    setHalftimePaused(false);
+    setClockState({ minute: 1, second: 0, isStoppage: false, stoppageMin: 0, isHalftime: false, isFulltime: false });
     setSpeed(detailDefaults.speed);
     setLiveDecisionOpen(null);
     setLiveSubstitutions([]);
@@ -220,11 +407,32 @@ export function MatchCenterView() {
     playSfx('whistle', settings.audioEnabled);
   };
 
+  const startSecondHalf = () => {
+    if (!liveSim) return;
+    const timeline = buildKeyframeTimeline(liveSim.keyframes);
+    const secondHalfPoint = timeline.find((tp) => tp.minute >= 46 && !tp.isHalftime);
+    if (secondHalfPoint) {
+      matchTimeRef.current = secondHalfPoint.timeSec;
+    } else {
+      matchTimeRef.current += 20;
+    }
+    setHalftimePaused(false);
+    setLiveDecisionOpen(null);
+    setClockState({ minute: 46, second: 0, isStoppage: false, stoppageMin: 0, isHalftime: false, isFulltime: false });
+    setSpeed(resumeSpeedAfterHt > 0 ? resumeSpeedAfterHt : 1);
+    playSfx('whistle', settings.audioEnabled);
+  };
+
   const startReplay = () => {
     if (!fixture.keyframes?.length) return;
     frameFloatRef.current = 0;
+    matchTimeRef.current = 0;
+    lastClockUiRef.current = 0;
     lastGoalRef.current = 0;
-    setDisplayMinute(1);
+    halftimeReachedRef.current = false;
+    finishedRef.current = false;
+    setHalftimePaused(false);
+    setClockState({ minute: 1, second: 0, isStoppage: false, stoppageMin: 0, isHalftime: false, isFulltime: false });
     setSpeed(detailDefaults.speed === 0 ? 2 : detailDefaults.speed);
     setMode('replay');
   };
@@ -247,15 +455,17 @@ export function MatchCenterView() {
   const timelineEvents = mode === 'live' && liveSim ? liveSim.events : mode === 'replay' ? fixture.events ?? [] : [];
   const timelineReport = mode === 'live' && liveSim ? liveSim.report : fixture.report;
 
+  const currentClockKey = eventOrderKey(displayMinute, displaySecond);
+
   const activeEvents = isTimelineMode
-    ? timelineEvents.filter((e) => e.minute <= displayMinute && (viewMode === 'full' || viewMode === 'commentary' || (viewMode === 'extended' ? e.isExtendedHighlight : e.isKeyHighlight)))
+    ? timelineEvents.filter((e) => eventOrderKey(e.minute, e.second) <= currentClockKey && (viewMode === 'full' || viewMode === 'commentary' || (viewMode === 'extended' ? e.isExtendedHighlight : e.isKeyHighlight)))
     : fixture.events ?? [];
 
   const liveHomeScore = isTimelineMode
-    ? timelineEvents.filter((e) => e.minute <= displayMinute && e.team === 'home' && (e.type === 'goal' || e.type === 'penalty_scored')).length
+    ? timelineEvents.filter((e) => eventOrderKey(e.minute, e.second) <= currentClockKey && isGoalForSide(e.type, e.team, 'home')).length
     : fixture.homeScore ?? 0;
   const liveAwayScore = isTimelineMode
-    ? timelineEvents.filter((e) => e.minute <= displayMinute && e.team === 'away' && (e.type === 'goal' || e.type === 'penalty_scored')).length
+    ? timelineEvents.filter((e) => eventOrderKey(e.minute, e.second) <= currentClockKey && isGoalForSide(e.type, e.team, 'away')).length
     : fixture.awayScore ?? 0;
 
   const currentKeyframes: MatchKeyframe[] = (mode === 'live' ? liveSim?.keyframes : fixture.keyframes) ?? [];
@@ -265,14 +475,14 @@ export function MatchCenterView() {
     if (!isTimelineMode) return null;
     const eventsSource = mode === 'live' && liveSim ? liveSim.events : fixture.events ?? [];
     const reportSource = mode === 'live' && liveSim ? liveSim.report : fixture.report;
-    const upToNow = eventsSource.filter((e) => e.minute <= displayMinute);
+    const upToNow = eventsSource.filter((e) => eventOrderKey(e.minute, e.second) <= eventOrderKey(displayMinute, displaySecond));
     const possTimeline = reportSource?.possessionTimeline;
     const possPoint = possTimeline ? [...possTimeline].reverse().find((pt) => pt.minute <= displayMinute) : undefined;
     const homePoss = possPoint ? possPoint.home : 50;
     const homeStats = computeTeamStatsFromEvents(upToNow, 'home', homePoss);
     const awayStats = computeTeamStatsFromEvents(upToNow, 'away', 100 - homePoss);
     return { homePoss, awayPoss: 100 - homePoss, homeStats, awayStats };
-  }, [isTimelineMode, mode, liveSim, fixture, displayMinute]);
+  }, [isTimelineMode, mode, liveSim, fixture, displayMinute, displaySecond]);
 
   const resimulateFromLiveMinute = (
     tacticId: string,
@@ -284,10 +494,10 @@ export function MatchCenterView() {
     const existingEvents = liveSim.events.filter((event) => event.minute <= minute);
     const existingKeyframes = liveSim.keyframes.filter((keyframe) => keyframe.minute <= minute);
     const initialHomeScore = existingEvents.filter(
-      (event) => event.team === 'home' && (event.type === 'goal' || event.type === 'penalty_scored')
+      (event) => isGoalForSide(event.type, event.team, 'home')
     ).length;
     const initialAwayScore = existingEvents.filter(
-      (event) => event.team === 'away' && (event.type === 'goal' || event.type === 'penalty_scored')
+      (event) => isGoalForSide(event.type, event.team, 'away')
     ).length;
     const tactic = career.tactics.find((t) => t.id === tacticId);
     const remaining = simulateMatch({
@@ -315,11 +525,29 @@ export function MatchCenterView() {
       ...existingKeyframes,
       ...remaining.keyframes.filter((keyframe) => keyframe.minute > minute),
     ];
+    const finalHomePoss = Math.round((liveSim.report.homeStats.possession + remaining.report.homeStats.possession) / 2);
+    const mergedHomeStats = computeTeamStatsFromEvents(combinedEvents, 'home', finalHomePoss);
+    const mergedAwayStats = computeTeamStatsFromEvents(combinedEvents, 'away', 100 - finalHomePoss);
+    const mergedReport = {
+      ...remaining.report,
+      homeStats: mergedHomeStats,
+      awayStats: mergedAwayStats,
+      shotMap: [
+        ...liveSim.report.shotMap.filter((s) => s.minute <= minute),
+        ...remaining.report.shotMap.filter((s) => s.minute > minute),
+      ],
+      playerRatings: remaining.report.playerRatings.length > 0 ? remaining.report.playerRatings : liveSim.report.playerRatings,
+      tacticalSummary: `Laga berlangsung dinamis dengan penyesuaian taktik/pergantian langsung. ${homeClub.name} mencatat ${mergedHomeStats.shots} tembakan (xG ${mergedHomeStats.xg.toFixed(2)}) vs ${awayClub.name} ${mergedAwayStats.shots} (xG ${mergedAwayStats.xg.toFixed(2)}).`,
+    };
+    const combinedHomeScore = combinedEvents.filter((e) => isGoalForSide(e.type, e.team, 'home')).length;
+    const combinedAwayScore = combinedEvents.filter((e) => isGoalForSide(e.type, e.team, 'away')).length;
     setLiveSim({
       ...remaining,
+      homeScore: combinedHomeScore,
+      awayScore: combinedAwayScore,
       events: combinedEvents,
       keyframes: combinedKeyframes,
-      report: liveSim.report,
+      report: mergedReport,
     });
     frameFloatRef.current = Math.max(0, existingKeyframes.length - 1);
   };
@@ -360,11 +588,13 @@ export function MatchCenterView() {
             </div>
             <div className="text-xs font-mono text-emerald-600 dark:text-emerald-400 mt-1 tabular-nums">
               {mode === 'live'
-                ? `${displayMinute}'${speed === 0 ? ' · JEDA' : ` · ${speed}x`}`
+                ? `${formatMatchClock(clockState)}${speed === 0 ? ' · JEDA' : ` · ${speed}x`}`
                 : mode === 'replay'
-                ? `${displayMinute}' · REPLAY${speed === 0 ? ' · JEDA' : ` · ${speed}x`}`
+                ? `${formatMatchClock(clockState)} · REPLAY${speed === 0 ? ' · JEDA' : ` · ${speed}x`}`
                 : fixture.played
-                ? 'FULL TIME'
+                ? fixture.homePenalties !== undefined && fixture.awayPenalties !== undefined
+                  ? `FULL TIME · PEN ${fixture.homePenalties}–${fixture.awayPenalties}`
+                  : 'FULL TIME'
                 : fixture.twoLegged
                   ? `Leg ${fixture.leg ?? 1} · PRAPERTANDINGAN`
                   : 'PRAPERTANDINGAN'}
@@ -464,6 +694,7 @@ export function MatchCenterView() {
                   [1, Play, '1x'],
                   [2, FastForward, '2x'],
                   [4, FastForward, '4x'],
+                  [8, FastForward, '8x'],
                 ] as const).map(([spd, Icon, label]) => (
                   <button
                     key={spd}
@@ -506,16 +737,6 @@ export function MatchCenterView() {
               )}
 
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowShape((v) => !v)}
-                  className={`px-2.5 py-1.5 text-xs rounded-md border inline-flex items-center gap-1 cursor-pointer ${
-                    showShape ? 'border-emerald-500 text-emerald-600 dark:text-emerald-400' : 'border-slate-300 dark:border-slate-700 text-slate-500'
-                  }`}
-                >
-                  <Eye className="w-3.5 h-3.5" />
-                  Shape
-                </button>
                 <button
                   type="button"
                   onClick={() => setZoomFollowBall((v) => !v)}
@@ -598,7 +819,7 @@ export function MatchCenterView() {
                         setLiveSubIn('');
                         setLiveDecisionOpen(null);
                         resimulateFromLiveMinute(liveTacticId, liveTeamTalk, nextSubstitutions);
-                        setSpeed(0);
+                        showToast('Pergantian pemain diterapkan untuk sisa pertandingan.', 'success');
                       }}
                       className="px-4 py-2.5 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white cursor-pointer"
                     >
@@ -665,13 +886,60 @@ export function MatchCenterView() {
               </div>
             )}
 
+            {mode === 'live' && halftimePaused && (
+              <div className="pc-modal-panel p-4 bg-[#121820] text-slate-100 border border-emerald-500/40 rounded-lg flex flex-wrap items-center justify-between gap-4">
+                <div className="space-y-0.5 min-w-0">
+                  <div className="text-sm font-semibold tracking-tight">
+                    Jeda Babak Pertama · {homeClub.shortName} {liveHomeScore}–{liveAwayScore} {awayClub.shortName}
+                  </div>
+                  <div className="text-xs text-slate-400 tabular-nums">
+                    Penguasaan {liveStats ? `${liveStats.homePoss}%–${liveStats.awayPoss}%` : '50%–50%'} · Tembakan {liveStats ? `${liveStats.homeStats.shots}–${liveStats.awayStats.shots}` : '0–0'} · Atur pergantian, team talk, atau taktik sebelum babak 2.
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {userSide && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setLiveDecisionOpen('sub')}
+                        className="px-3 py-1.5 text-xs font-medium rounded-md border border-slate-600 hover:bg-slate-800 cursor-pointer whitespace-nowrap"
+                      >
+                        Pergantian
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setLiveDecisionOpen('talk')}
+                        className="px-3 py-1.5 text-xs font-medium rounded-md border border-slate-600 hover:bg-slate-800 cursor-pointer whitespace-nowrap"
+                      >
+                        Team Talk
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setLiveDecisionOpen('tactic')}
+                        className="px-3 py-1.5 text-xs font-medium rounded-md border border-slate-600 hover:bg-slate-800 cursor-pointer whitespace-nowrap"
+                      >
+                        Taktik
+                      </button>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    onClick={startSecondHalf}
+                    className="pc-press px-4 py-1.5 text-xs font-semibold rounded-md bg-emerald-600 hover:bg-emerald-500 text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  >
+                    <Play className="w-3.5 h-3.5" />
+                    Mulai Babak 2
+                  </button>
+                </div>
+              </div>
+            )}
+
             {viewMode !== 'commentary' && (
               <MatchCanvas2D
                 keyframes={currentKeyframes}
                 frameFloatRef={frameFloatRef}
                 homeClub={homeClub}
                 awayClub={awayClub}
-                showShape={showShape}
                 zoomFollowBall={zoomFollowBall}
                 reducedMotion={settings.reducedMotion}
                 visualQuality={settings.visualQuality}
@@ -714,9 +982,9 @@ export function MatchCenterView() {
             </div>
             <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/60 p-2 text-xs">
               {activeEvents.slice().reverse().map((ev) => (
-                <div key={ev.id} className={`p-2.5 rounded ${ev.type === 'goal' || ev.type === 'penalty_scored' ? 'bg-emerald-500/12 font-semibold' : ''}`}>
+                <div key={ev.id} className={`px-2.5 py-2 rounded leading-snug ${ev.type === 'goal' || ev.type === 'penalty_scored' ? 'bg-emerald-500/12 font-semibold' : ''}`}>
                   <span className="font-mono text-emerald-600 dark:text-emerald-400 mr-2 tabular-nums">{ev.minute}'</span>
-                  <span>{ev.commentary}</span>
+                  <span>{compactTickerText(ev.commentary)}</span>
                 </div>
               ))}
             </div>

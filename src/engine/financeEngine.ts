@@ -98,6 +98,172 @@ export function facilityLabel(type: FacilityType): string {
   }
 }
 
+export interface FacilityLevelSpec {
+  level: number;
+  tierTitle: string;
+  unlocks: string;
+  primaryStatLabel: string;
+  primaryStatValue: string;
+  secondaryStatLabel: string;
+  secondaryStatValue: string;
+}
+
+const FACILITY_UNLOCKS: Record<FacilityType, string[]> = {
+  stadium: [
+    'Tribun dasar & rumput standar liga',
+    'Drainase lapangan & lampu sorot malam',
+    'Atap tribun utara & ruang media cetak',
+    'Layar skor LED & akses suporter disabilitas',
+    'Tribun VIP & ruang hospitality bisnis',
+    'Rumput hybrid generasi pertama',
+    'Area komersial stadion & fan zone',
+    'Kabin broadcast TV HD & studio wawancara',
+    'Sistem pemanas rumput & atap penuh',
+    'Arena ikonik kelas dunia (5★)',
+  ],
+  training: [
+    'Lapangan latihan rumput standar',
+    'Ruang gym kekuatan dasar',
+    'Lapangan sintetis tahan cuaca',
+    'Ruang analisis taktik & proyektor video',
+    'Lintasan sprint & zona kelincahan',
+    'Kolam pemulihan hidroterapi',
+    'Sistem pelacak GPS beban latihan',
+    'Lab performa fisik & kardiologi',
+    'Lapangan indoor berpendingin ruangan',
+    'Kompleks latihan elit berstandar global',
+  ],
+  academy: [
+    'Program pembinaan usia U-19 lokal',
+    'Seleksi terbuka tahunan regional',
+    'Lapangan latihan khusus pemain muda',
+    'Pelatih teknik usia dini berlisensi',
+    'Asrama pemain akademi & ruang belajar',
+    'Turnamen persahabatan lintas provinsi',
+    'Program nutrisi & pembentukan fisik U-17',
+    'Jalur promosi terpadu ke skuad utama',
+    'Kemitraan pencari bakat nasional',
+    'Kampus akademi penghasil talenta dunia',
+  ],
+  medical: [
+    'Ruang P3K & fisioterapi dasar',
+    'Alat pemulihan otot & ruang pijat',
+    'Unit pemeriksaan cedera & USG portable',
+    'Rehabilitasi kolam air hangat',
+    'Ruang konsultasi gizi & suplemen',
+    'Teknologi cryotherapy pemulihan cepat',
+    'Alat MRI internal & diagnosis cepat',
+    'Lab pencegahan cedera & biomekanik',
+    'Tim spesialis ortopedi purnawaktu',
+    'Pusat kedokteran olahraga kelas dunia',
+  ],
+  scouting: [
+    'Pencarian pemain wilayah domestik',
+    'Basis data statistik pemain dasar',
+    'Jaringan scout tambahan lintas divisi',
+    'Pemantauan liga negara tetangga',
+    'Analisis video rekaman laga lawan',
+    'Akses jaringan agen regional penuh',
+    'Database analitik performa & xG global',
+    'Kantor cabang pemantauan internasional',
+    'Filter proyeksi potensi pemain muda',
+    'Jaringan scouting global 24/7',
+  ],
+};
+
+const FACILITY_TIERS = [
+  'Dasar', 'Dasar Plus', 'Berkembang', 'Regional', 'Menengah',
+  'Lanjutan', 'Modern', 'Profesional', 'Elit', 'Kelas Dunia',
+];
+
+export function getFacilityLevelSpec(type: FacilityType, level: number, club?: Club): FacilityLevelSpec {
+  const lv = clamp(Math.round(level), 1, 10);
+  const unlocks = FACILITY_UNLOCKS[type][lv - 1];
+  const tierTitle = `${facilityLabel(type)} · ${FACILITY_TIERS[lv - 1]}`;
+
+  switch (type) {
+    case 'stadium': {
+      const baseCap = club ? club.stadiumCapacity : 15000 + (lv - 1) * 4500;
+      const ticketPrice = club?.ticketPrice ?? 25;
+      const estMatchday = Math.round(baseCap * 0.72 * ticketPrice);
+      return {
+        level: lv,
+        tierTitle,
+        unlocks,
+        primaryStatLabel: 'Kapasitas Kursi',
+        primaryStatValue: `${baseCap.toLocaleString('id-ID')} kursi`,
+        secondaryStatLabel: 'Est. Tiket / Laga',
+        secondaryStatValue: `€${estMatchday.toLocaleString('en-US')}`,
+      };
+    }
+    case 'training':
+      return {
+        level: lv,
+        tierTitle,
+        unlocks,
+        primaryStatLabel: 'Laju Latihan',
+        primaryStatValue: `+${lv * 6}%`,
+        secondaryStatLabel: 'Pemulihan Stamina',
+        secondaryStatValue: `+${lv * 4}%`,
+      };
+    case 'academy':
+      return {
+        level: lv,
+        tierTitle,
+        unlocks,
+        primaryStatLabel: 'Bonus Kualitas Intake',
+        primaryStatValue: `+${lv * 2} OVR`,
+        secondaryStatLabel: 'Peluang Wonderkid',
+        secondaryStatValue: `${4 + lv * 3}%`,
+      };
+    case 'medical':
+      return {
+        level: lv,
+        tierTitle,
+        unlocks,
+        primaryStatLabel: 'Risiko Cedera',
+        primaryStatValue: `-${lv * 5}%`,
+        secondaryStatLabel: 'Kecepatan Pulih',
+        secondaryStatValue: `+${lv * 7}%`,
+      };
+    case 'scouting':
+      return {
+        level: lv,
+        tierTitle,
+        unlocks,
+        primaryStatLabel: 'Kecepatan Laporan',
+        primaryStatValue: `+${lv * 8}%`,
+        secondaryStatLabel: 'Jangkauan Wilayah',
+        secondaryStatValue: lv <= 2 ? 'Domestik' : lv <= 5 ? 'Regional' : lv <= 8 ? 'Kontinental' : 'Global',
+      };
+  }
+}
+
+export function getFacilityUpgradeDelta(type: FacilityType, currentLevel: number, club?: Club): string[] {
+  const nextLv = Math.min(10, currentLevel + 1);
+  if (nextLv === currentLevel) return ['Sudah berada di level maksimal.'];
+  const unlock = FACILITY_UNLOCKS[type][nextLv - 1];
+  switch (type) {
+    case 'stadium': {
+      const capGain = 4500;
+      const ticketGain = Math.round(capGain * 0.72 * (club?.ticketPrice ?? 25) * 18);
+      return [
+        `+${capGain.toLocaleString('id-ID')} kursi stadion`,
+        `+~€${ticketGain.toLocaleString('en-US')}/musim dari tiket`,
+        `Buka: ${unlock}`,
+      ];
+    }
+    case 'training':
+      return ['+6% kecepatan perkembangan latihan', '+4% pemulihan stamina mingguan', `Buka: ${unlock}`];
+    case 'academy':
+      return ['+2 OVR kualitas rata-rata intake tahunan', '+3% peluang muncul wonderkid', `Buka: ${unlock}`];
+    case 'medical':
+      return ['-5% risiko cedera saat latihan & laga', '+7% kecepatan pemulihan cedera', `Buka: ${unlock}`];
+    case 'scouting':
+      return ['+8% kecepatan pengungkapan atribut', `Buka: ${unlock}`];
+  }
+}
+
 export function processWeeklyClubFinances(
   club: Club,
   players: Player[],
@@ -192,6 +358,7 @@ export function completeFinishedFacilities(facilities: Facility[], clubs: Club[]
       const club = clubs.find((c) => c.id === f.clubId);
       if (club && f.type === 'stadium') {
         club.stadiumCapacity += 4500;
+        club.pitchCondition = Math.min(100, (club.pitchCondition ?? 75) + 8);
       }
       if (club) {
         messages.push(`${facilityLabel(f.type)} ${club.name} selesai ditingkatkan ke Level ${f.level}!`);

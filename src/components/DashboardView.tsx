@@ -7,6 +7,7 @@ import { getClubContractAlerts } from '../engine/contractEngine';
 import { exportCareerToGzipBytes, triggerDownloadBytes } from '../db/saveManager';
 import { formatDate, formatMoney, overallFromCa } from '../utils/format';
 import { ClubCrest } from './ClubCrest';
+import { ClubBadge } from './ClubBadge';
 import { getClubAssetUrl } from '../utils/assets';
 
 const WIDGET_META = [
@@ -241,12 +242,23 @@ export function DashboardView() {
               </button>
             </div>
             <div className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
-              {data.upcoming.map((fx) => (
-                <div key={fx.id} className="px-5 py-3.5 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="font-semibold truncate">{fx.homeClubId === data.club.id ? `vs ${fx.awayName}` : `@ ${fx.homeName}`}</div>
-                    <div className="text-slate-500">{fx.competitionName} · {formatDate(fx.date, settings.language)}</div>
-                  </div>
+              {data.upcoming.map((fx) => {
+                const isHome = fx.homeClubId === data.club.id;
+                return (
+                  <div key={fx.id} className="px-5 py-3.5 flex items-center justify-between gap-3">
+                    <div className="min-w-0 flex items-center gap-2.5">
+                      <ClubBadge
+                        career={career}
+                        clubId={isHome ? fx.awayClubId : fx.homeClubId}
+                        clubName={isHome ? fx.awayName : fx.homeName}
+                        size={26}
+                        hideName
+                      />
+                      <div className="min-w-0">
+                        <div className="font-semibold truncate">{isHome ? `vs ${fx.awayName}` : `@ ${fx.homeName}`}</div>
+                        <div className="text-slate-500">{fx.competitionName} · {formatDate(fx.date, settings.language)}</div>
+                      </div>
+                    </div>
                   <button
                     type="button"
                     onClick={() => {
@@ -258,7 +270,8 @@ export function DashboardView() {
                     Persiapan
                   </button>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </section>
         </div>
@@ -429,12 +442,13 @@ export function DashboardView() {
 
           {data.lastMatch && (
             <div className="mt-4 pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500">
-              <span>
-                Hasil terakhir: <span className="font-medium text-slate-800 dark:text-slate-200">{data.lastMatch.homeName}</span>{' '}
+              <span className="inline-flex flex-wrap items-center gap-1.5 min-w-0">
+                <span>Hasil terakhir:</span>
+                <ClubBadge career={career} clubId={data.lastMatch.homeClubId} clubName={data.lastMatch.homeName} size={18} textClassName="font-medium text-slate-800 dark:text-slate-200" />
                 <span className="font-mono tabular-nums font-semibold text-emerald-600 dark:text-emerald-400">
                   {data.lastMatch.homeScore}–{data.lastMatch.awayScore}
-                </span>{' '}
-                <span className="font-medium text-slate-800 dark:text-slate-200">{data.lastMatch.awayName}</span>
+                </span>
+                <ClubBadge career={career} clubId={data.lastMatch.awayClubId} clubName={data.lastMatch.awayName} size={18} reverse textClassName="font-medium text-slate-800 dark:text-slate-200" />
               </span>
               <button
                 type="button"
@@ -615,7 +629,9 @@ export function DashboardView() {
                     return (
                       <tr key={row.clubId} className={isMe ? 'bg-emerald-500/8 font-semibold' : ''}>
                         <td className="py-2 pl-4 pr-1 font-mono tabular-nums text-slate-500">{idx + 1}</td>
-                        <td className="py-2 px-1 truncate max-w-[180px]">{row.clubName}</td>
+                        <td className="py-2 px-1 max-w-[200px]">
+                          <ClubBadge career={career} clubId={row.clubId} clubName={row.clubName} size={18} />
+                        </td>
                         <td className="py-2 px-1 text-right font-mono tabular-nums">{row.played}</td>
                         <td className="py-2 px-1 text-right font-mono tabular-nums">{row.goalDiff >= 0 ? `+${row.goalDiff}` : row.goalDiff}</td>
                         <td className="py-2 pl-1 pr-4 text-right font-mono tabular-nums font-semibold">{row.points}</td>
@@ -640,14 +656,22 @@ export function DashboardView() {
               </button>
             </div>
             <div className="space-y-2 text-xs">
-              {data.upcoming.slice(0, 5).map((fx) => (
-                <div key={fx.id} className="flex items-center justify-between gap-2 py-1.5 border-b border-slate-100 dark:border-slate-800/70 last:border-0">
-                  <span className="truncate font-medium">
-                    {fx.homeClubId === data.club.id ? `vs ${fx.awayName}` : `@ ${fx.homeName}`}
-                  </span>
-                  <span className="font-mono text-slate-500 shrink-0">{formatDate(fx.date, settings.language)}</span>
-                </div>
-              ))}
+              {data.upcoming.slice(0, 5).map((fx) => {
+                const isHome = fx.homeClubId === data.club.id;
+                return (
+                  <div key={fx.id} className="flex items-center justify-between gap-2 py-1.5 border-b border-slate-100 dark:border-slate-800/70 last:border-0">
+                    <ClubBadge
+                      career={career}
+                      clubId={isHome ? fx.awayClubId : fx.homeClubId}
+                      clubName={isHome ? fx.awayName : fx.homeName}
+                      showPrefix={isHome ? 'vs' : '@'}
+                      size={18}
+                      textClassName="font-medium"
+                    />
+                    <span className="font-mono text-slate-500 shrink-0">{formatDate(fx.date, settings.language)}</span>
+                  </div>
+                );
+              })}
             </div>
             <div className="pt-2 flex flex-wrap gap-2">
               {[

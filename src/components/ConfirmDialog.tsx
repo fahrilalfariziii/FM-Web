@@ -1,9 +1,16 @@
+import { useEffect } from 'react';
 import { AlertTriangle } from 'lucide-react';
+
+export interface ConfirmDialogDetail {
+  label: string;
+  value: string;
+}
 
 interface ConfirmDialogProps {
   open: boolean;
   title: string;
   description: string;
+  details?: ConfirmDialogDetail[];
   confirmLabel?: string;
   cancelLabel?: string;
   tone?: 'danger' | 'warning' | 'primary';
@@ -15,12 +22,22 @@ export function ConfirmDialog({
   open,
   title,
   description,
+  details,
   confirmLabel = 'Konfirmasi',
   cancelLabel = 'Batal',
   tone = 'warning',
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCancel();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onCancel]);
+
   if (!open) return null;
 
   const confirmClass =
@@ -32,45 +49,57 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-[70] bg-black/60 flex items-center justify-center p-4"
+      className="pc-modal-backdrop fixed inset-0 z-[70] bg-black/60 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-label={title}
       onClick={onCancel}
     >
       <div
-        className="w-full max-w-md bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-700 rounded-xl p-5 shadow-2xl space-y-4"
+        className="pc-modal-panel w-full max-w-md bg-white dark:bg-[#121820] border border-slate-200 dark:border-slate-700 rounded-lg p-5 shadow-2xl space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start gap-3">
-          <div
-            className={`p-2 rounded-lg shrink-0 ${
-              tone === 'danger'
-                ? 'bg-rose-500/12 text-rose-500'
-                : tone === 'warning'
-                ? 'bg-amber-500/12 text-amber-500'
-                : 'bg-emerald-500/12 text-emerald-500'
-            }`}
-          >
-            <AlertTriangle className="w-5 h-5" />
-          </div>
+          {tone !== 'primary' && (
+            <div
+              className={`p-2 rounded-md shrink-0 ${
+                tone === 'danger'
+                  ? 'bg-rose-500/12 text-rose-500'
+                  : 'bg-amber-500/12 text-amber-500'
+              }`}
+            >
+              <AlertTriangle className="w-4 h-4" />
+            </div>
+          )}
           <div className="space-y-1 min-w-0">
-            <h2 className="text-base font-bold tracking-tight">{title}</h2>
+            <h2 className="text-base font-semibold tracking-tight text-slate-900 dark:text-slate-100">{title}</h2>
             <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{description}</p>
           </div>
         </div>
+
+        {details && details.length > 0 && (
+          <div className="border-y border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800/70 text-xs">
+            {details.map((row) => (
+              <div key={row.label} className="flex items-center justify-between gap-4 py-2">
+                <span className="text-slate-500">{row.label}</span>
+                <span className="font-mono font-medium tabular-nums text-right text-slate-900 dark:text-slate-100">{row.value}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
         <div className="flex justify-end gap-2 pt-1">
           <button
             type="button"
             onClick={onCancel}
-            className="px-4 py-2 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            className="pc-press px-4 py-2 text-xs font-medium rounded-md border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
           >
             {cancelLabel}
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className={`px-4 py-2 text-xs font-semibold rounded-lg cursor-pointer ${confirmClass}`}
+            className={`pc-press px-4 py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer ${confirmClass}`}
           >
             {confirmLabel}
           </button>

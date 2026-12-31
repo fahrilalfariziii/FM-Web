@@ -3,6 +3,8 @@ import { Search, Star, Send } from 'lucide-react';
 import { useGameStore } from '../store/useGameStore';
 import { formatDate, formatMoney, formatScoutedCa, overallFromCa, positionToGroup } from '../utils/format';
 import type { Player, PositionGroup, TransferType } from '../engine/types';
+import { ClubBadge } from './ClubBadge';
+import { ConfirmDialog } from './ConfirmDialog';
 
 export function TransfersScoutingView() {
   const {
@@ -23,18 +25,24 @@ export function TransfersScoutingView() {
   const [query, setQuery] = useState('');
   const [posFilter, setPosFilter] = useState<'ALL' | PositionGroup>('ALL');
   const [maxPrice, setMaxPrice] = useState<number>(100_000_000);
-  const [freeOnly, setFreeOnly] = useState(false);
-  const [listedOnly, setListedOnly] = useState(false);
+  const [marketFilter, setMarketFilter] = useState<'all' | 'listed' | 'loan' | 'free'>('listed');
+  const [confirmState, setConfirmState] = useState<{
+    title: string;
+    description: string;
+    details?: Array<{ label: string; value: string }>;
+    tone: 'danger' | 'warning' | 'primary';
+    confirmLabel: string;
+    action: () => void;
+  } | null>(null);
 
   useEffect(() => {
     if (activeRoute === 'transfer.market') {
       setTab('search');
-      setListedOnly(true);
-      setFreeOnly(false);
+      setMarketFilter('listed');
       setPage(0);
     } else if (activeRoute === 'transfer.search') {
       setTab('search');
-      setListedOnly(false);
+      setMarketFilter('all');
       setPage(0);
     } else if (activeRoute === 'transfer.scouting') {
       setTab('scouting');
@@ -68,6 +76,22 @@ export function TransfersScoutingView() {
   const clubScouts = career?.staff.filter((s) => s.clubId === career.userClubId && (s.role === 'scout' || s.role === 'chief_scout')) ?? [];
   const [selectedScoutId, setSelectedScoutId] = useState(clubScouts[0]?.id ?? '');
 
+  const marketCounts = useMemo(() => {
+    if (!career) return { all: 0, listed: 0, loan: 0, free: 0 };
+    let all = 0;
+    let listed = 0;
+    let loan = 0;
+    let free = 0;
+    for (const p of career.players) {
+      if (p.clubId === career.userClubId) continue;
+      all++;
+      if (p.transferListed) listed++;
+      if (p.loanListed) loan++;
+      if (p.clubId === null) free++;
+    }
+    return { all, listed, loan, free };
+  }, [career]);
+
   const searchResults = useMemo(() => {
     if (!career) return [];
     const q = query.trim().toLowerCase();
@@ -77,12 +101,13 @@ export function TransfersScoutingView() {
         if (q && !p.name.toLowerCase().includes(q) && !p.nationality.toLowerCase().includes(q)) return false;
         if (posFilter !== 'ALL' && positionToGroup(p.primaryPosition) !== posFilter) return false;
         if (p.marketValue > maxPrice) return false;
-        if (freeOnly && p.clubId !== null) return false;
-        if (listedOnly && !p.transferListed) return false;
+        if (marketFilter === 'free' && p.clubId !== null) return false;
+        if (marketFilter === 'listed' && !p.transferListed) return false;
+        if (marketFilter === 'loan' && !p.loanListed) return false;
         return true;
       })
       .sort((a, b) => b.currentAbility - a.currentAbility);
-  }, [career, query, posFilter, maxPrice, freeOnly, listedOnly]);
+  }, [career, query, posFilter, maxPrice, marketFilter]);
 
   if (!career || !userClub) return null;
 
@@ -106,13 +131,12 @@ export function TransfersScoutingView() {
     setExchangePlayerId('');
   };
 
-  const handleSubmitBid = () => {
-    if (!bidPlayer) return;
-    const fromClub = bidPlayer.clubId ? career.clubs.find((c) => c.id === bidPlayer.clubId) : undefined;
+  const executeSubmitBid = (player: Player) => {
+    const fromClub = player.clubId ? career.clubs.find((c) => c.id === player.clubId) : undefined;
     submitTransferOffer({
-      playerId: bidPlayer.id,
-      playerName: bidPlayer.name,
-      fromClubId: bidPlayer.clubId,
+      playerId: player.id,
+      playerName: player.name,
+      fromClubId: player.clubId,
       fromClubName: fromClub?.name ?? 'Bebas Transfer',
       toClubId: userClub.id,
       toClubName: userClub.name,
@@ -127,13 +151,41 @@ export function TransfersScoutingView() {
       contractYears: 3,
       signingOnFee: Math.round(bidWage * 4),
       agentFee: Math.round(bidWage * 2),
-      releaseClause: Math.round(bidPlayer.marketValue * 2.2),
+      releaseClause: Math.round(player.marketValue * 2.2),
       rolePromise: bidRole,
       direction: 'incoming',
     });
     setBidPlayer(null);
     setTab('negotiations');
     navigateTo('transfer.negotiations');
+  };
+
+  const handleSubmitBid = () => {
+    if (!bidPlayer) return;
+    const player = bidPlayer;
+    const finalFee = bidType === 'free' || bidType === 'bosman' || bidType === 'loan' ? 0 : bidFee;
+    const typeLabels: Record<TransferType, string> = {
+      permanent: 'Transfer Permanen',
+      free: 'Bebas Transfer',
+      bosman: 'Bosman',
+      loan: 'Pinjaman',
+      loan_option: 'Pinjaman + Opsi Beli',
+      loan_obligation: 'Pinjaman + Wajib Beli',
+      exchange: 'Pertukaran Pemain',
+    };
+    setConfirmState({
+      title: `Ajukan Tawaran untuk ${player.name}?`,
+      description: 'Tawaran akan langsung dikirim ke klub pemilik dan agen pemain.',
+      tone: 'primary',
+      confirmLabel: 'Ya, Kirim Tawaran',
+      details: [
+        { label: 'Jenis', value: typeLabels[bidType] ?? bidType },
+        { label: 'Biaya Transfer', value: finalFee === 0 ? 'Gratis' : formatMoney(finalFee, settings.currency) },
+        { label: 'Rencana Gaji', value: `${formatMoney(bidWage, settings.currency)}/mgg` },
+        { label: 'Sisa Anggaran', value: formatMoney(Math.max(0, userClub.transferBudget - finalFee), settings.currency) },
+      ],
+      action: () => executeSubmitBid(player),
+    });
   };
 
   return (
@@ -183,10 +235,32 @@ export function TransfersScoutingView() {
 
       {tab === 'search' && (
         <div className="space-y-4">
-          <div className="p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl grid sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+          <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 dark:border-slate-800 pb-3">
+            {([
+              ['listed', `Dijual (${marketCounts.listed})`],
+              ['loan', `Dipinjamkan (${marketCounts.loan})`],
+              ['free', `Bebas Transfer (${marketCounts.free})`],
+              ['all', `Semua Pemain (${marketCounts.all})`],
+            ] as const).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => { setMarketFilter(key); setPage(0); }}
+                className={`pc-press px-3 py-1.5 text-xs font-medium rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+                  marketFilter === key
+                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    : 'bg-white dark:bg-[#121820] border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-600'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="p-4 bg-white dark:bg-[#121820] border border-slate-200 dark:border-slate-800 rounded-lg grid sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
             <label className="block space-y-1 lg:col-span-2">
               <span className="text-xs text-slate-500">Nama atau Kebangsaan</span>
-              <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700">
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-md border border-slate-300 dark:border-slate-700">
                 <Search className="w-4 h-4 text-slate-400" />
                 <input
                   value={query}
@@ -201,7 +275,7 @@ export function TransfersScoutingView() {
               <select
                 value={posFilter}
                 onChange={(e) => { setPosFilter(e.target.value as typeof posFilter); setPage(0); }}
-                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]"
+                className="w-full px-3 py-2 text-xs rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#121820]"
               >
                 <option value="ALL">Semua Posisi</option>
                 <option value="GK">GK</option>
@@ -215,7 +289,7 @@ export function TransfersScoutingView() {
               <select
                 value={maxPrice}
                 onChange={(e) => { setMaxPrice(Number(e.target.value)); setPage(0); }}
-                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]"
+                className="w-full px-3 py-2 text-xs rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#121820]"
               >
                 <option value={100_000_000}>Semua Harga</option>
                 <option value={500_000}>≤ €500K</option>
@@ -224,16 +298,6 @@ export function TransfersScoutingView() {
                 <option value={15_000_000}>≤ €15M</option>
               </select>
             </label>
-            <div className="flex flex-col gap-1.5 text-xs">
-              <label className="flex items-center gap-1.5 cursor-pointer">
-                <input type="checkbox" checked={freeOnly} onChange={(e) => setFreeOnly(e.target.checked)} />
-                Bebas Transfer
-              </label>
-              <label className="flex items-center gap-1.5 cursor-pointer">
-                <input type="checkbox" checked={listedOnly} onChange={(e) => setListedOnly(e.target.checked)} />
-                Daftar Jual Saja
-              </label>
-            </div>
           </div>
 
           <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
@@ -247,30 +311,44 @@ export function TransfersScoutingView() {
                     <th className="py-2.5 px-2 text-right">Usia</th>
                     <th className="py-2.5 px-2 text-right">Est. OVR</th>
                     <th className="py-2.5 px-2 text-right">Nilai Pasar</th>
-                    <th className="py-2.5 px-2 text-right">Scout</th>
+                    <th className="py-2.5 px-2 text-left">Status</th>
+                    <th className="py-2.5 px-2 text-right">Harga Minta</th>
                     <th className="py-2.5 pr-4 text-right">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                  {pagedResults.map((p) => {
+                  {pagedResults.length === 0 ? (
+                    <tr>
+                      <td colSpan={9} className="py-10 text-center text-xs text-slate-500">
+                        Tidak ada pemain yang sesuai filter saat ini.
+                      </td>
+                    </tr>
+                  ) : pagedResults.map((p) => {
                     const club = career.clubs.find((c) => c.id === p.clubId);
                     const shortlisted = career.shortlistIds.includes(p.id);
+                    const statusText = p.clubId === null ? 'Bebas' : p.transferListed ? 'Dijual' : p.loanListed ? 'Pinjaman' : 'Kontrak';
+                    const statusColor = p.clubId === null ? 'text-sky-600 dark:text-sky-400' : p.transferListed ? 'text-emerald-600 dark:text-emerald-400' : p.loanListed ? 'text-amber-600 dark:text-amber-400' : 'text-slate-500';
                     return (
-                      <tr key={p.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/30">
+                      <tr key={p.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors">
                         <td className="py-2.5 pl-4 font-semibold">
                           <button type="button" onClick={() => setSelectedPlayerId(p.id)} className="hover:text-emerald-500 cursor-pointer text-left">
                             {p.name}
                           </button>
                           <div className="text-[11px] font-normal text-slate-500">{p.nationality}</div>
                         </td>
-                        <td className="py-2.5 px-2 text-slate-600 dark:text-slate-300">{club?.name ?? 'Bebas Transfer'}</td>
+                        <td className="py-2.5 px-2 text-slate-600 dark:text-slate-300">
+                          <ClubBadge career={career} clubId={club?.id} clubName={club?.name ?? 'Bebas Transfer'} size={18} />
+                        </td>
                         <td className="py-2.5 px-2 font-mono">{p.primaryPosition}</td>
                         <td className="py-2.5 px-2 text-right font-mono tabular-nums">{p.age}</td>
                         <td className="py-2.5 px-2 text-right font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
                           {formatScoutedCa(p.currentAbility, p.scoutKnowledge)}
                         </td>
                         <td className="py-2.5 px-2 text-right font-mono tabular-nums">{formatMoney(p.marketValue, settings.currency)}</td>
-                        <td className="py-2.5 px-2 text-right font-mono tabular-nums text-slate-500">{p.scoutKnowledge}%</td>
+                        <td className={`py-2.5 px-2 text-xs font-medium whitespace-nowrap ${statusColor}`}>{statusText}</td>
+                        <td className="py-2.5 px-2 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                          {p.clubId === null ? 'Gratis' : formatMoney(p.askingPrice, settings.currency)}
+                        </td>
                         <td className="py-2.5 pr-4 text-right">
                           <div className="inline-flex items-center gap-1.5">
                             <button
@@ -346,7 +424,14 @@ export function TransfersScoutingView() {
               <div key={tr.id} className="p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <div className="text-sm font-semibold">{tr.playerName} <span className="text-xs font-normal text-slate-500">({tr.fromClubName} → {tr.toClubName})</span></div>
+                    <div className="text-sm font-semibold flex flex-wrap items-center gap-1.5">
+                      <span>{tr.playerName}</span>
+                      <span className="text-xs font-normal text-slate-500 inline-flex items-center gap-1">
+                        (<ClubBadge career={career} clubId={tr.fromClubId} clubName={tr.fromClubName} size={15} />
+                        <span>→</span>
+                        <ClubBadge career={career} clubId={tr.toClubId} clubName={tr.toClubName} size={15} />)
+                      </span>
+                    </div>
                     <div className="text-xs text-slate-500 mt-0.5">{tr.stageNotes}</div>
                   </div>
                   <span className="text-xs font-mono font-semibold uppercase text-emerald-600 dark:text-emerald-400">
@@ -367,7 +452,19 @@ export function TransfersScoutingView() {
                     >
                       {tr.status === 'club_counter' ? 'Setujui Counter-Offer Klub' : tr.status === 'agent_counter' ? 'Setujui Gaji Agen' : 'Kirim Tawaran Kontrak ke Agen'}
                     </button>
-                    <button type="button" onClick={() => withdrawTransferOffer(tr.id)} className="px-3 py-1.5 text-xs border border-slate-300 dark:border-slate-700 rounded cursor-pointer">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setConfirmState({
+                          title: `Tarik Tawaran untuk ${tr.playerName}?`,
+                          description: `Negosiasi transfer dengan ${tr.fromClubName} akan dihentikan.`,
+                          tone: 'warning',
+                          confirmLabel: 'Ya, Tarik Tawaran',
+                          action: () => withdrawTransferOffer(tr.id),
+                        })
+                      }
+                      className="px-3 py-1.5 text-xs border border-slate-300 dark:border-slate-700 rounded cursor-pointer hover:border-rose-500 hover:text-rose-500 transition-colors"
+                    >
                       Tarik Tawaran
                     </button>
                   </div>
@@ -376,8 +473,21 @@ export function TransfersScoutingView() {
                   <div className="pt-2 border-t border-slate-200 dark:border-slate-800">
                     <button
                       type="button"
-                      onClick={() => confirmAcceptedTransfer(tr.id)}
-                      className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
+                      onClick={() =>
+                        setConfirmState({
+                          title: `Resmikan Transfer ${tr.playerName}?`,
+                          description: `Dana akan langsung dipotong dari kas klub dan ${tr.playerName} bergabung ke skuad Anda.`,
+                          tone: 'primary',
+                          confirmLabel: 'Ya, Resmikan',
+                          details: [
+                            { label: 'Klub Asal', value: tr.fromClubName },
+                            { label: 'Biaya Transfer', value: tr.fee === 0 ? 'Gratis' : formatMoney(tr.fee, settings.currency) },
+                            { label: 'Gaji', value: `${formatMoney(tr.wage, settings.currency)}/mgg` },
+                          ],
+                          action: () => confirmAcceptedTransfer(tr.id),
+                        })
+                      }
+                      className="pc-press px-4 py-2 text-xs font-semibold rounded-md bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
                     >
                       Konfirmasi & Resmikan Transfer
                     </button>
@@ -503,7 +613,13 @@ export function TransfersScoutingView() {
                     <tr key={h.id}>
                       <td className="py-2.5 pl-4 font-mono text-slate-500 whitespace-nowrap">{formatDate(h.date, settings.language)}</td>
                       <td className="py-2.5 px-2 font-semibold whitespace-nowrap">{h.playerName}</td>
-                      <td className="py-2.5 px-2 whitespace-nowrap">{h.fromClubName} → {h.toClubName}</td>
+                      <td className="py-2.5 px-2 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1.5">
+                          <ClubBadge career={career} clubId={h.fromClubId} clubName={h.fromClubName} size={16} />
+                          <span className="text-slate-400">→</span>
+                          <ClubBadge career={career} clubId={h.toClubId} clubName={h.toClubName} size={16} />
+                        </span>
+                      </td>
                       <td className="py-2.5 px-2 whitespace-nowrap">{({ permanent: 'Permanen', free: 'Bebas Transfer', bosman: 'Bosman', loan: 'Pinjaman', loan_option: 'Pinjam + Opsi', loan_obligation: 'Pinjam + Wajib' } as Record<string, string>)[h.type] ?? h.type.replace('_', ' ')}</td>
                       <td className="py-2.5 pr-4 text-right font-mono tabular-nums whitespace-nowrap">{h.fee === 0 ? 'Gratis' : formatMoney(h.fee, settings.currency)}</td>
                     </tr>
@@ -603,12 +719,26 @@ export function TransfersScoutingView() {
               </label>
             </div>
             <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setBidPlayer(null)} className="px-4 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg cursor-pointer">Batal</button>
-              <button type="button" onClick={handleSubmitBid} className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer">Kirim Tawaran</button>
+              <button type="button" onClick={() => setBidPlayer(null)} className="px-4 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-md cursor-pointer">Batal</button>
+              <button type="button" onClick={handleSubmitBid} className="pc-press px-4 py-2 text-xs font-semibold rounded-md bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer">Kirim Tawaran</button>
             </div>
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmState)}
+        title={confirmState?.title ?? ''}
+        description={confirmState?.description ?? ''}
+        details={confirmState?.details}
+        confirmLabel={confirmState?.confirmLabel}
+        tone={confirmState?.tone}
+        onCancel={() => setConfirmState(null)}
+        onConfirm={() => {
+          confirmState?.action();
+          setConfirmState(null);
+        }}
+      />
     </div>
   );
 }

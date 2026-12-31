@@ -3,6 +3,7 @@ import { Search, X } from 'lucide-react';
 import { useGameStore } from '../store/useGameStore';
 import { overallFromCa } from '../utils/format';
 import { ALL_NAV_ITEMS } from '../navigation/navConfig';
+import { ClubBadge } from './ClubBadge';
 
 export function GlobalSearchModal() {
   const { career, globalSearchOpen, setGlobalSearchOpen, setSelectedPlayerId, navigateTo } = useGameStore();
@@ -97,9 +98,12 @@ export function GlobalSearchModal() {
                     }}
                     className="w-full px-2 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800/60 flex items-center justify-between text-left cursor-pointer"
                   >
-                    <div>
-                      <span className="font-medium">{p.name}</span>
-                      <span className="text-xs text-slate-500 ml-2">{p.primaryPosition} · {p.age} th · {club?.name ?? 'Bebas Transfer'}</span>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <ClubBadge career={career} clubId={club?.id} size={18} hideName />
+                      <div className="min-w-0 truncate">
+                        <span className="font-medium">{p.name}</span>
+                        <span className="text-xs text-slate-500 ml-2">{p.primaryPosition} · {p.age} th · {club?.name ?? 'Bebas Transfer'}</span>
+                      </div>
                     </div>
                     <span className="text-xs font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
                       OVR {overallFromCa(p.currentAbility)}
@@ -123,8 +127,8 @@ export function GlobalSearchModal() {
                   }}
                   className="w-full px-2 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800/60 flex items-center justify-between text-left cursor-pointer"
                 >
-                  <span className="font-medium">{c.name}</span>
-                  <span className="text-xs text-slate-500">{c.city} · {c.country}</span>
+                  <ClubBadge career={career} clubId={c.id} clubName={c.name} size={22} textClassName="font-medium" />
+                  <span className="text-xs text-slate-500 shrink-0">{c.city} · {c.country}</span>
                 </button>
               ))}
             </div>

@@ -9,9 +9,13 @@ import {
   facilityLabel,
   facilityUpgradeCost,
   facilityUpgradeWeeks,
+  getFacilityLevelSpec,
+  getFacilityUpgradeDelta,
 } from '../engine/financeEngine';
+import type { FacilityType } from '../engine/types';
 import { formatDate, formatMoney } from '../utils/format';
 import { ClubCrest } from './ClubCrest';
+import { ClubBadge } from './ClubBadge';
 import { ConfirmDialog } from './ConfirmDialog';
 import { WageManagementView } from './WageManagementView';
 import { getClubAssetUrl } from '../utils/assets';
@@ -37,10 +41,12 @@ export function ClubFinanceView() {
   } = useGameStore();
   const [tab, setTab] = useState<'overview' | 'finance' | 'wages' | 'facilities' | 'staff' | 'supporters' | 'jobs'>('overview');
   const [forcedSalePlayerId, setForcedSalePlayerId] = useState('');
+  const [expandedFacilityType, setExpandedFacilityType] = useState<FacilityType | null>(null);
   const [confirmState, setConfirmState] = useState<{
     title: string;
     description: string;
-    tone: 'danger' | 'warning';
+    details?: Array<{ label: string; value: string }>;
+    tone: 'danger' | 'warning' | 'primary';
     confirmLabel: string;
     action: () => void;
   } | null>(null);
@@ -352,39 +358,156 @@ export function ClubFinanceView() {
       {tab === 'wages' && <WageManagementView />}
 
       {tab === 'facilities' && (
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {facilities.map((f) => {
-            const cost = facilityUpgradeCost(f.type, f.level);
-            const weeks = facilityUpgradeWeeks(f.type, f.level);
-            const upgrading = Boolean(f.upgradeFinishDate);
-            return (
-              <div key={f.id} className="p-5 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="text-sm font-semibold">{facilityLabel(f.type)}</div>
-                  <div className="font-mono text-sm font-bold text-emerald-600 dark:text-emerald-400">Lv.{f.level}/10</div>
-                </div>
-                <div className="w-full h-1.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
-                  <div className="h-full bg-emerald-500" style={{ width: `${f.level * 10}%` }} />
-                </div>
-                <div className="text-xs text-slate-500">Kondisi fisik: {f.condition}%</div>
-                {upgrading ? (
-                  <div className="text-xs text-amber-500 font-medium">
-                    Sedang ditingkatkan ke Lv.{f.upgradeTargetLevel} (selesai {formatDate(f.upgradeFinishDate!, settings.language)})
+        <div className="space-y-5">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {facilities.map((f) => {
+              const cost = facilityUpgradeCost(f.type, f.level);
+              const weeks = facilityUpgradeWeeks(f.type, f.level);
+              const upgrading = Boolean(f.upgradeFinishDate);
+              const spec = getFacilityLevelSpec(f.type, f.level, club);
+              const nextDeltas = getFacilityUpgradeDelta(f.type, f.level, club);
+              const isExpanded = expandedFacilityType === f.type;
+              return (
+                <div key={f.id} className="p-5 bg-white dark:bg-[#121820] border border-slate-200 dark:border-slate-800 rounded-lg flex flex-col justify-between gap-4">
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">{facilityLabel(f.type)}</div>
+                        <div className="text-xs text-slate-500 mt-0.5">{spec.tierTitle.split('·')[1]?.trim()} · Kondisi {f.condition}%</div>
+                      </div>
+                      <div className="font-mono text-sm font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums shrink-0">
+                        Lv.{f.level}/10
+                      </div>
+                    </div>
+
+                    <div className="w-full h-1.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+                      <div className="h-full bg-emerald-500 transition-[width] duration-300" style={{ width: `${f.level * 10}%` }} />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-x-3 gap-y-2 py-2.5 border-y border-slate-100 dark:border-slate-800 text-xs">
+                      <div>
+                        <div className="text-slate-500">{spec.primaryStatLabel}</div>
+                        <div className="font-mono font-semibold tabular-nums mt-0.5">{spec.primaryStatValue}</div>
+                      </div>
+                      <div>
+                        <div className="text-slate-500">{spec.secondaryStatLabel}</div>
+                        <div className="font-mono font-semibold tabular-nums mt-0.5">{spec.secondaryStatValue}</div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1 text-xs">
+                      <div className="text-slate-500">Aktif saat ini: <span className="text-slate-700 dark:text-slate-300">{spec.unlocks}</span></div>
+                      {f.level < 10 && (
+                        <div className="pt-1 space-y-1">
+                          <div className="font-medium text-emerald-700 dark:text-emerald-400">Manfaat upgrade ke Lv.{f.level + 1}:</div>
+                          <ul className="space-y-0.5 text-slate-600 dark:text-slate-300 list-disc pl-4">
+                            {nextDeltas.map((line) => (
+                              <li key={line}>{line}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
                   </div>
-                ) : f.level >= 10 ? (
-                  <div className="text-xs text-emerald-500 font-medium">Level Maksimal</div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => startFacilityUpgrade(f.type)}
-                    className="w-full py-2 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
-                  >
-                    Upgrade ({formatMoney(cost, settings.currency)} · {weeks} mgg)
-                  </button>
-                )}
+
+                  <div className="space-y-2 pt-1">
+                    {upgrading ? (
+                      <div className="text-xs text-amber-600 dark:text-amber-400 font-medium py-1.5">
+                        Sedang dibangun ke Lv.{f.upgradeTargetLevel} · Selesai {formatDate(f.upgradeFinishDate!, settings.language)}
+                      </div>
+                    ) : f.level >= 10 ? (
+                      <div className="text-xs text-emerald-600 dark:text-emerald-400 font-medium py-1.5">Level Maksimal Tercapai</div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setConfirmState({
+                            title: `Upgrade ${facilityLabel(f.type)} ke Level ${f.level + 1}?`,
+                            description: nextDeltas.join(' · '),
+                            tone: 'primary',
+                            confirmLabel: 'Mulai Pembangunan',
+                            details: [
+                              { label: 'Biaya Proyek', value: formatMoney(cost, settings.currency) },
+                              { label: 'Estimasi Waktu', value: `${weeks} pekan` },
+                              { label: 'Saldo Klub Saat Ini', value: formatMoney(club.balance, settings.currency) },
+                              { label: 'Sisa Saldo Setelah Proyek', value: formatMoney(club.balance - cost, settings.currency) },
+                            ],
+                            action: () => startFacilityUpgrade(f.type),
+                          })
+                        }
+                        className="pc-press w-full py-2 text-xs font-semibold rounded-md bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer transition-colors"
+                      >
+                        Upgrade ke Lv.{f.level + 1} · {formatMoney(cost, settings.currency)} ({weeks} mgg)
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => setExpandedFacilityType(isExpanded ? null : f.type)}
+                      className="w-full py-1.5 text-xs text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 border border-slate-200 dark:border-slate-800 rounded-md cursor-pointer transition-colors"
+                    >
+                      {isExpanded ? 'Tutup Roadmap Level' : 'Lihat Roadmap Level 1–10'}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {expandedFacilityType && (
+            <div className="pc-modal-panel p-5 bg-white dark:bg-[#121820] border border-slate-200 dark:border-slate-800 rounded-lg space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-semibold">Roadmap {facilityLabel(expandedFacilityType)} (Level 1–10)</h2>
+                  <p className="text-xs text-slate-500">Perbandingan dampak & fasilitas yang dibuka pada setiap level.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setExpandedFacilityType(null)}
+                  className="px-3 py-1.5 text-xs border border-slate-200 dark:border-slate-700 rounded-md cursor-pointer"
+                >
+                  Tutup
+                </button>
               </div>
-            );
-          })}
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
+                      <th className="py-2 pr-3 text-left">Level</th>
+                      <th className="py-2 px-3 text-left">Fasilitas Dibuka</th>
+                      <th className="py-2 px-3 text-right">Dampak Utama</th>
+                      <th className="py-2 px-3 text-right">Dampak Sekunder</th>
+                      <th className="py-2 pl-3 text-right">Biaya Upgrade</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                    {Array.from({ length: 10 }, (_, idx) => idx + 1).map((lv) => {
+                      const currentFac = facilities.find((fac) => fac.type === expandedFacilityType);
+                      const isCurrent = currentFac?.level === lv;
+                      const previewClub = expandedFacilityType === 'stadium' && currentFac
+                        ? { ...club, stadiumCapacity: Math.max(4000, club.stadiumCapacity + (lv - currentFac.level) * 4500) }
+                        : club;
+                      const rowSpec = getFacilityLevelSpec(expandedFacilityType, lv, previewClub);
+                      const costLv = lv === 1 ? 0 : facilityUpgradeCost(expandedFacilityType, lv - 1);
+                      return (
+                        <tr key={lv} className={isCurrent ? 'bg-emerald-500/8 font-medium' : ''}>
+                          <td className="py-2 pr-3 font-mono tabular-nums whitespace-nowrap">
+                            Lv.{lv}{isCurrent ? ' (Saat ini)' : ''}
+                          </td>
+                          <td className="py-2 px-3">{rowSpec.unlocks}</td>
+                          <td className="py-2 px-3 text-right font-mono tabular-nums whitespace-nowrap">{rowSpec.primaryStatValue}</td>
+                          <td className="py-2 px-3 text-right font-mono tabular-nums whitespace-nowrap">{rowSpec.secondaryStatValue}</td>
+                          <td className="py-2 pl-3 text-right font-mono tabular-nums whitespace-nowrap text-slate-500">
+                            {lv === 1 ? 'Awal' : formatMoney(costLv, settings.currency)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -466,7 +589,24 @@ export function ClubFinanceView() {
                         <div className="text-slate-500 capitalize">{s.role.replace(/_/g, ' ')} · Rating {s.rating}/20 · {formatMoney(s.wage, settings.currency)}/mgg</div>
                       </div>
                     </div>
-                    <button type="button" onClick={() => hireStaffMember(s.id)} className="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded font-semibold cursor-pointer">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setConfirmState({
+                          title: `Rekrut ${s.name}?`,
+                          description: `Menambah ${s.name} (${s.role.replace(/_/g, ' ')}) ke struktur staf klub Anda.`,
+                          tone: 'primary',
+                          confirmLabel: 'Ya, Rekrut Staf',
+                          details: [
+                            { label: 'Rating', value: `${s.rating}/20` },
+                            { label: 'Gaji Mingguan', value: formatMoney(s.wage, settings.currency) },
+                            { label: 'Kontrak Hingga', value: formatDate(s.contractEnd, settings.language) },
+                          ],
+                          action: () => hireStaffMember(s.id),
+                        })
+                      }
+                      className="pc-press px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-md font-semibold cursor-pointer"
+                    >
                       Rekrut
                     </button>
                   </div>
@@ -528,7 +668,10 @@ export function ClubFinanceView() {
               career.jobVacancies.map((v) => (
                 <div key={v.id} className="p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
                   <div>
-                    <div className="text-sm font-semibold">{v.clubName} <span className="text-slate-500 font-normal">({v.leagueName})</span></div>
+                    <div className="text-sm font-semibold flex flex-wrap items-center gap-1.5">
+                      <ClubBadge career={career} clubId={v.clubId} clubName={v.clubName} size={22} textClassName="font-semibold" />
+                      <span className="text-slate-500 font-normal">({v.leagueName})</span>
+                    </div>
                     <div className="text-slate-500 mt-0.5">Budget {formatMoney(v.transferBudget, settings.currency)} · Syarat Reputasi: {v.minManagerReputation} · {v.reason}</div>
                   </div>
                   <button
@@ -588,13 +731,52 @@ export function ClubFinanceView() {
               Atur Harga Tiket di Keuangan
             </button>
             <div className="grid sm:grid-cols-3 gap-2 pt-2">
-              <button type="button" onClick={() => hostCommunityEvent('academy')} className="px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg hover:border-emerald-500 cursor-pointer">
+              <button
+                type="button"
+                onClick={() =>
+                  setConfirmState({
+                    title: 'Adakan Hari Terbuka Akademi?',
+                    description: 'Meningkatkan mood suporter dan memperkuat ikatan komunitas lokal.',
+                    tone: 'primary',
+                    confirmLabel: 'Selenggarakan',
+                    details: [{ label: 'Biaya Acara', value: '€25,000' }],
+                    action: () => hostCommunityEvent('academy'),
+                  })
+                }
+                className="pc-press px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-md hover:border-emerald-500 cursor-pointer"
+              >
                 Hari Terbuka Akademi (€25K)
               </button>
-              <button type="button" onClick={() => hostCommunityEvent('charity')} className="px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg hover:border-emerald-500 cursor-pointer">
+              <button
+                type="button"
+                onClick={() =>
+                  setConfirmState({
+                    title: 'Jalankan Program Amal?',
+                    description: 'Meningkatkan kepercayaan suporter dan citra positif klub.',
+                    tone: 'primary',
+                    confirmLabel: 'Selenggarakan',
+                    details: [{ label: 'Biaya Acara', value: '€40,000' }],
+                    action: () => hostCommunityEvent('charity'),
+                  })
+                }
+                className="pc-press px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-md hover:border-emerald-500 cursor-pointer"
+              >
                 Program Amal (€40K)
               </button>
-              <button type="button" onClick={() => hostCommunityEvent('fan_meeting')} className="px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-lg hover:border-emerald-500 cursor-pointer">
+              <button
+                type="button"
+                onClick={() =>
+                  setConfirmState({
+                    title: 'Adakan Temu Suporter?',
+                    description: 'Meredam ketegangan suporter dan menaikkan atmosfer kandang.',
+                    tone: 'primary',
+                    confirmLabel: 'Selenggarakan',
+                    details: [{ label: 'Biaya Acara', value: '€18,000' }],
+                    action: () => hostCommunityEvent('fan_meeting'),
+                  })
+                }
+                className="pc-press px-3 py-2 text-xs border border-slate-300 dark:border-slate-700 rounded-md hover:border-emerald-500 cursor-pointer"
+              >
                 Temu Suporter (€18K)
               </button>
             </div>
@@ -631,6 +813,7 @@ export function ClubFinanceView() {
         open={Boolean(confirmState)}
         title={confirmState?.title ?? ''}
         description={confirmState?.description ?? ''}
+        details={confirmState?.details}
         confirmLabel={confirmState?.confirmLabel}
         tone={confirmState?.tone}
         onCancel={() => setConfirmState(null)}

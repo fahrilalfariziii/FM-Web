@@ -118,27 +118,24 @@ export function AppShell({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className="min-h-screen flex bg-[#f4f6f8] dark:bg-[#0b0f14] text-slate-900 dark:text-slate-100 overflow-x-clip">
+    <div className="min-h-screen flex bg-[#f2f4f7] dark:bg-[#0c1015] text-slate-900 dark:text-[#eef2f6] overflow-x-clip">
       {/* Desktop Single Left Sidebar */}
       <aside
         aria-label="Navigasi utama"
-        className={`hidden lg:flex shrink-0 flex-col border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111720] sticky top-0 h-screen transition-[width] duration-200 z-30 ${
-          sidebarCollapsed ? 'w-[68px]' : 'w-[256px]'
+        className={`hidden lg:flex shrink-0 flex-col border-r border-slate-200 dark:border-[#222c3a] bg-white dark:bg-[#121820] sticky top-0 h-screen transition-[width] duration-200 z-30 ${
+          sidebarCollapsed ? 'w-[68px]' : 'w-[248px]'
         }`}
       >
         {/* Sidebar Header */}
-        <div className={`h-14 border-b border-slate-200 dark:border-slate-800 flex items-center shrink-0 ${sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-4'}`}>
+        <div className={`h-14 border-b border-slate-200 dark:border-[#222c3a] flex items-center shrink-0 ${sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-4'}`}>
           {!sidebarCollapsed && (
             <button
               type="button"
               onClick={() => handleRouteSelect('home.command')}
-              className="flex items-center gap-2.5 min-w-0 cursor-pointer"
+              className="flex items-center min-w-0 cursor-pointer"
             >
-              <span className="w-7 h-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center font-[var(--font-display)] font-bold text-base shrink-0">
-                P
-              </span>
-              <span className="font-[var(--font-display)] text-xl font-bold tracking-tight truncate">
-                PitchCommand
+              <span className="font-[var(--font-display)] text-lg font-extrabold tracking-tight text-slate-900 dark:text-white whitespace-nowrap truncate">
+                Pitch<span className="text-emerald-600 dark:text-emerald-400">Command</span>
               </span>
             </button>
           )}
@@ -248,31 +245,28 @@ export function AppShell({ children }: { children: ReactNode }) {
         </nav>
 
         {/* Sidebar Footer */}
-        <div className={`p-3 border-t border-slate-200 dark:border-slate-800 flex items-center shrink-0 ${sidebarCollapsed ? 'justify-center' : 'justify-between'}`}>
+        <div className={`p-3 border-t border-slate-200 dark:border-[#222c3a] flex items-center shrink-0 ${sidebarCollapsed ? 'justify-center' : 'justify-between'}`}>
           <button
             type="button"
             onClick={() => setScreen('title')}
             title="Kembali ke Menu Utama"
-            className="text-xs text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 inline-flex items-center gap-1.5 cursor-pointer"
+            className="text-xs text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
           >
             <Home className="w-3.5 h-3.5 shrink-0" />
             {!sidebarCollapsed && <span>Menu Utama</span>}
           </button>
-          {!sidebarCollapsed && (
-            <span className="text-[11px] font-mono text-slate-500 tabular-nums">v2026.1</span>
-          )}
         </div>
       </aside>
 
       {/* Mobile "Lainnya" Full Navigation Drawer */}
       {mobileMoreOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex flex-col justify-end">
-          <div className="fixed inset-0 bg-black/55" onClick={() => setMobileMoreOpen(false)} />
+          <div className="pc-modal-backdrop fixed inset-0 bg-black/55" onClick={() => setMobileMoreOpen(false)} />
           <div
             role="dialog"
             aria-modal="true"
             aria-label="Semua menu navigasi"
-            className="relative max-h-[86vh] w-full bg-white dark:bg-[#111720] rounded-t-2xl border-t border-slate-200 dark:border-slate-800 flex flex-col shadow-2xl"
+            className="pc-modal-panel relative max-h-[86vh] w-full bg-white dark:bg-[#121820] rounded-t-xl border-t border-slate-200 dark:border-[#222c3a] flex flex-col shadow-2xl"
           >
             <div className="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2.5">
@@ -465,7 +459,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               type="button"
               disabled={busy}
               onClick={advanceOneWeek}
-              className="px-3 sm:px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              className="pc-press px-3 sm:px-4 py-2 rounded-md bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <FastForward className="w-3.5 h-3.5 shrink-0" />
               <span>{busy ? 'Proses...' : 'Lanjut'}</span>
@@ -498,7 +492,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         {/* Scrollable Workspace */}
         <main className="flex-1 p-4 sm:p-6 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-8 max-w-[1440px] w-full mx-auto">
-          {children}
+          <div key={activeRoute} className="pc-page-enter">
+            {children}
+          </div>
         </main>
 
         {/* Mobile Bottom Navigation (exactly 5 items, hidden on desktop) */}
