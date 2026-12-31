@@ -43,7 +43,7 @@ export function GlobalSearchModal() {
 
   return (
     <div className="fixed inset-0 z-50 bg-black/55 flex items-start justify-center pt-[10vh] px-4" role="dialog" aria-modal="true" aria-label="Pencarian global">
-      <div className="w-full max-w-2xl bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden shadow-2xl">
+      <div className="w-full max-w-2xl bg-white dark:bg-[var(--pc-surface)] border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden shadow-2xl">
         <div className="flex items-center gap-3 px-4 py-3 border-b border-slate-200 dark:border-slate-800">
           <Search className="w-4 h-4 text-slate-400 shrink-0" />
           <input

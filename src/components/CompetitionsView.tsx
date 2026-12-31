@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { BookOpen } from 'lucide-react';
 import { useGameStore } from '../store/useGameStore';
 import { computeInternationalStandings, computeStandings } from '../engine/competitionEngine';
 import { formatDate } from '../utils/format';
@@ -7,12 +8,14 @@ import { ClubCrest } from './ClubCrest';
 import { ClubBadge } from './ClubBadge';
 import { getClubAssetUrl } from '../utils/assets';
 import { EntityPhoto } from './EntityPhoto';
+import { Dialog } from './Dialog';
 
 export function CompetitionsView() {
   const { career, settings, activeRoute, navigateTo, setActiveFixtureId, setActiveView, setSelectedPlayerId, toggleNationalCallup } = useGameStore();
   const [selectedLeagueId, setSelectedLeagueId] = useState(career?.userLeagueId ?? '');
   const [tab, setTab] = useState<'overview' | 'table' | 'fixtures' | 'cups' | 'clubs' | 'stats' | 'international' | 'history'>('table');
   const [fixtureFilter, setFixtureFilter] = useState<'all' | 'upcoming' | 'played'>('all');
+  const [rulesOpen, setRulesOpen] = useState(false);
 
   useEffect(() => {
     switch (activeRoute) {
@@ -93,12 +96,18 @@ export function CompetitionsView() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <h1 className="text-xl font-bold tracking-tight">Kompetisi & Dunia</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="pc-title">Kompetisi & Dunia</h1>
+            <button type="button" onClick={() => setRulesOpen(true)} className="pc-btn">
+              <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+              Aturan Liga
+            </button>
+          </div>
           <select
             aria-label="Pilih liga"
             value={league.id}
             onChange={(e) => setSelectedLeagueId(e.target.value)}
-            className="px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]"
+            className="px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]"
           >
             {career.leagues.map((l) => (
               <option key={l.id} value={l.id}>{l.name} ({l.simMode === 'playable' ? 'Playable' : 'View-Only'})</option>
@@ -125,7 +134,7 @@ export function CompetitionsView() {
                 if (id === 'fixtures') setFixtureFilter('all');
               }}
               className={`px-2.5 py-1.5 text-xs font-medium rounded-md cursor-pointer whitespace-nowrap ${
-                tab === id ? 'bg-white dark:bg-[#111720] text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
+                tab === id ? 'bg-white dark:bg-[var(--pc-surface)] text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
               }`}
             >
               {label}
@@ -137,7 +146,7 @@ export function CompetitionsView() {
       {tab === 'overview' && (
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {career.leagues.map((l) => (
-            <div key={l.id} className="p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl space-y-3">
+            <div key={l.id} className="p-4 pc-panel space-y-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 <EntityPhoto career={career} kind="flag" canonicalId={l.canonicalId} name={l.name} size={28} />
                 <div className="min-w-0">
@@ -173,12 +182,12 @@ export function CompetitionsView() {
       {tab === 'cups' && (
         <div className="space-y-4">
           {cupGroups.length === 0 ? (
-            <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center text-xs text-slate-500">
+            <div className="pc-panel p-8 text-center text-xs text-slate-500">
               Belum ada pertandingan piala, super cup, kontinental, atau playoff promosi yang dijadwalkan.
             </div>
           ) : (
             cupGroups.map((group) => (
-              <div key={group.key} className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+              <div key={group.key} className="pc-panel overflow-hidden">
                 <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 text-sm font-semibold flex items-center justify-between gap-2">
                   <span className="flex items-center gap-2">
                     <EntityPhoto career={career} kind="competition" canonicalId={group.fixtures[0]?.competitionId ?? group.key} name={group.name} size={28} />
@@ -230,7 +239,7 @@ export function CompetitionsView() {
             .filter((c) => c.leagueId === league.id)
             .sort((a, b) => b.reputation - a.reputation)
             .map((c) => (
-              <div key={c.id} className="p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl flex items-center gap-3.5">
+              <div key={c.id} className="p-4 pc-panel flex items-center gap-3.5">
                 <ClubCrest crest={c.crest} size={40} imageUrl={getClubAssetUrl(career, c.canonicalId)} />
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-bold truncate">{c.name}</div>
@@ -243,7 +252,7 @@ export function CompetitionsView() {
       )}
 
       {tab === 'table' && (
-        <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+        <div className="pc-panel overflow-hidden">
           <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 flex flex-wrap justify-between gap-2">
             <span className="flex items-center gap-2">
               <EntityPhoto career={career} kind="flag" canonicalId={league.canonicalId} name={league.name} size={28} />
@@ -302,7 +311,7 @@ export function CompetitionsView() {
       )}
 
       {tab === 'fixtures' && (
-        <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+        <div className="pc-panel overflow-hidden">
           <div className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-xs">
             <span className="font-semibold">
               {fixtureFilter === 'upcoming' ? 'Jadwal Mendatang' : fixtureFilter === 'played' ? 'Hasil Pertandingan' : 'Semua Jadwal & Hasil'}
@@ -374,7 +383,7 @@ export function CompetitionsView() {
             ['Top Assist', topPlayers.assists, (p: (typeof career.players)[number]) => `${p.stats.assists} ast`],
             ['Rating Tertinggi', topPlayers.rated, (p: (typeof career.players)[number]) => (p.stats.ratingSum / Math.max(1, p.stats.appearances)).toFixed(2)],
           ] as const).map(([title, list, valFn]) => (
-            <div key={title} className="p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl space-y-2.5">
+            <div key={title} className="p-4 pc-panel space-y-2.5">
               <h3 className="text-sm font-semibold border-b border-slate-200 dark:border-slate-800 pb-2">{title}</h3>
               {list.length === 0 ? (
                 <div className="text-xs text-slate-500">Belum ada statistik musim ini.</div>
@@ -397,8 +406,8 @@ export function CompetitionsView() {
 
       {tab === 'international' && (
         <div className="space-y-4">
-          <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 text-sm font-semibold">Klasemen Kejuaraan Internasional — Musim {career.season}</div>
+          <div className="pc-panel overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 text-sm font-semibold">Klasemen Kejuaraan Internasional · Musim {career.season}</div>
             <table className="w-full text-xs">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
@@ -429,7 +438,7 @@ export function CompetitionsView() {
             </table>
           </div>
 
-          <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+          <div className="pc-panel overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 text-sm font-semibold">Jadwal & Hasil Tim Nasional</div>
             {intlFixtures.length === 0 ? (
               <div className="p-8 text-center text-xs text-slate-500">Belum ada jadwal pertandingan internasional musim ini.</div>
@@ -459,7 +468,7 @@ export function CompetitionsView() {
               .filter((player) => player.nationality === country && !player.isYouth)
               .sort((a, b) => b.currentAbility - a.currentAbility);
             return (
-              <div key={team.id} className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+              <div key={team.id} className="pc-panel overflow-hidden">
                 <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div className="text-sm font-semibold">Manajemen Skuad {team.name}</div>
@@ -496,7 +505,7 @@ export function CompetitionsView() {
             );
           })}
 
-          <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+          <div className="pc-panel overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 text-sm font-semibold">Ranking Dunia & Tim Nasional</div>
             <table className="w-full text-xs">
               <thead>
@@ -530,7 +539,7 @@ export function CompetitionsView() {
 
       {tab === 'history' && (
         <div className="space-y-4">
-          <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl p-5">
+          <div className="pc-panel p-5">
             <h2 className="text-sm font-semibold mb-3">Arsip Musim & Penghargaan</h2>
             {career.seasonArchives.length === 0 ? (
               <div className="text-xs text-slate-500">Arsip juara, promosi/degradasi, dan penghargaan akan tercatat otomatis setelah tutup musim.</div>
@@ -541,7 +550,7 @@ export function CompetitionsView() {
                     <div className="flex flex-wrap justify-between gap-2">
                       <div>
                         <span className="font-mono font-semibold mr-2">{a.season}</span>
-                        <span className="font-semibold">{a.leagueName}</span> — Juara: <span className="text-emerald-600 dark:text-emerald-400 font-semibold">{a.champion}</span>
+                        <span className="font-semibold">{a.leagueName}</span> · Juara: <span className="text-emerald-600 dark:text-emerald-400 font-semibold">{a.champion}</span>
                       </div>
                       <div className="text-slate-500">Top Skor: {a.topScorer.name} ({a.topScorer.goals})</div>
                     </div>
@@ -557,7 +566,7 @@ export function CompetitionsView() {
             )}
           </div>
           {career.awards.length > 0 && (
-            <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl p-5">
+            <div className="pc-panel p-5">
               <h2 className="text-sm font-semibold mb-3">Daftar Penghargaan</h2>
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
                 {career.awards.map((aw, i) => (
@@ -572,6 +581,62 @@ export function CompetitionsView() {
           )}
         </div>
       )}
+
+      <Dialog
+        open={rulesOpen}
+        onClose={() => setRulesOpen(false)}
+        title={`Aturan & Status ${league.name}`}
+        description={`${league.country} · Tier ${league.tier} · Musim ${career.season}/${career.season + 1}`}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                setTab('table');
+                setRulesOpen(false);
+              }}
+              className="pc-btn"
+            >
+              Buka Klasemen
+            </button>
+            <button type="button" onClick={() => setRulesOpen(false)} className="pc-btn pc-btn-primary">
+              Tutup
+            </button>
+          </>
+        }
+      >
+        <div className="grid grid-cols-2 gap-2 text-xs">
+          <div className="p-3 rounded-lg border border-[var(--pc-border)]">
+            <div className="text-slate-500">Klub Peserta</div>
+            <div className="font-mono font-semibold tabular-nums">{league.clubIds.length}</div>
+          </div>
+          <div className="p-3 rounded-lg border border-[var(--pc-border)]">
+            <div className="text-slate-500">Total Laga Musim Ini</div>
+            <div className="font-mono font-semibold tabular-nums">
+              {career.fixtures.filter((f) => f.competitionId === league.id && f.season === career.season).length}
+            </div>
+          </div>
+        </div>
+        <div className="text-xs divide-y divide-[var(--pc-border)]">
+          {([
+            ['Kuota Pemain Asing', `${league.rules.maxForeignPlayers} pemain`],
+            ['Minimum Homegrown', `${league.rules.minHomegrown} pemain`],
+            ['Slot Wajib U-21', `${league.rules.u21SlotsRequired} pemain`],
+            ['Pemain Pengganti', `${league.rules.subsAllowed} pemain`],
+            ['VAR', league.rules.varEnabled ? 'Aktif' : 'Nonaktif'],
+            ['Jendela Transfer', `Bulan ${league.rules.transferWindowMonths.join(', ')}`],
+            ['Batas Rasio Gaji/FFP', `${Math.round(league.rules.ffpMaxWageToRevenueRatio * 100)}%`],
+            ['Aturan Gol Tandang', league.rules.awayGoalsRule ? 'Berlaku' : 'Tidak berlaku'],
+            ['Zona Promosi / Playoff', `${league.rules.promotionSlots} / ${league.rules.playoffSlots}`],
+            ['Zona Degradasi', `${league.rules.relegationSlots} tim`],
+          ] as const).map(([label, value]) => (
+            <div key={label} className="flex items-center justify-between gap-3 py-1.5">
+              <span className="text-slate-500">{label}</span>
+              <span className="font-medium text-right">{value}</span>
+            </div>
+          ))}
+        </div>
+      </Dialog>
     </div>
   );
 }

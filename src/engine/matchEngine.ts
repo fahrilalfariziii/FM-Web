@@ -646,7 +646,7 @@ function buildKeyframes(
 }
 
 /**
- * Unified Match Engine — SINGLE SOURCE OF TRUTH.
+ * Unified Match Engine: SINGLE SOURCE OF TRUTH.
  * Instant Result, AI background leagues, and the 2D Live viewer all call this.
  * All stats / reports are derived from the event log; keyframes only decorate it.
  */

@@ -28,6 +28,7 @@ import {
 } from '../navigation/navConfig';
 import { formatDate } from '../utils/format';
 import { ClubCrest } from './ClubCrest';
+import { BrandMark } from './BrandMark';
 import { getClubAssetUrl } from '../utils/assets';
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -80,12 +81,12 @@ export function AppShell({ children }: { children: ReactNode }) {
     );
   }, [currentItem.groupId]);
 
-  // Global keyboard shortcuts: '/' for search, 'Space' for advance week when not typing
+  // Global keyboard shortcuts: '/' for search, 'Space' for advance week when not typing or on a control
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const isTyping = target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
-      if (isTyping) return;
+      if (isTyping || target?.closest('button, a, [role="button"], [role="dialog"]')) return;
       if (e.key === '/') {
         e.preventDefault();
         setGlobalSearchOpen(true);
@@ -97,6 +98,16 @@ export function AppShell({ children }: { children: ReactNode }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [activeView, advanceOneWeek, setGlobalSearchOpen]);
+
+  // Close mobile drawer with Escape
+  useEffect(() => {
+    if (!mobileMoreOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMoreOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mobileMoreOpen]);
 
   if (!career) return null;
   const userClub = career.clubs.find((c) => c.id === career.userClubId);
@@ -118,24 +129,25 @@ export function AppShell({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className="min-h-screen flex bg-[#f2f4f7] dark:bg-[#0c1015] text-slate-900 dark:text-[#eef2f6] overflow-x-clip">
-      {/* Desktop Single Left Sidebar */}
+    <div className="min-h-screen flex bg-[var(--pc-canvas)] text-[var(--pc-text)] overflow-x-clip">
+      {/* Desktop Single Left Sidebar: dark dugout in both themes */}
       <aside
         aria-label="Navigasi utama"
-        className={`hidden lg:flex shrink-0 flex-col border-r border-slate-200 dark:border-[#222c3a] bg-white dark:bg-[#121820] sticky top-0 h-screen transition-[width] duration-200 z-30 ${
+        className={`hidden lg:flex shrink-0 flex-col bg-[#10261f] text-[#dbe8e1] border-r border-[#1c3a30] sticky top-0 h-screen transition-[width] duration-200 z-30 ${
           sidebarCollapsed ? 'w-[68px]' : 'w-[248px]'
         }`}
       >
         {/* Sidebar Header */}
-        <div className={`h-14 border-b border-slate-200 dark:border-[#222c3a] flex items-center shrink-0 ${sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-4'}`}>
+        <div className={`h-14 border-b border-[#1c3a30] flex items-center shrink-0 ${sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-4'}`}>
           {!sidebarCollapsed && (
             <button
               type="button"
               onClick={() => handleRouteSelect('home.command')}
-              className="flex items-center min-w-0 cursor-pointer"
+              className="flex items-center gap-2.5 min-w-0 cursor-pointer"
             >
-              <span className="font-[var(--font-display)] text-lg font-extrabold tracking-tight text-slate-900 dark:text-white whitespace-nowrap truncate">
-                Pitch<span className="text-emerald-600 dark:text-emerald-400">Command</span>
+              <BrandMark size={26} />
+              <span className="font-[var(--font-display)] text-[17px] font-extrabold tracking-tight text-white whitespace-nowrap truncate">
+                Pitch<span className="text-[#a7f3d0]">Command</span>
               </span>
             </button>
           )}
@@ -144,7 +156,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             onClick={toggleSidebarCollapsed}
             title={sidebarCollapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
             aria-label={sidebarCollapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
-            className="p-1.5 rounded-md text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer"
+            className="p-1.5 rounded-md text-[#9fb6aa] hover:bg-white/8 hover:text-white cursor-pointer"
           >
             {sidebarCollapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
           </button>
@@ -169,28 +181,28 @@ export function AppShell({ children }: { children: ReactNode }) {
                     sidebarCollapsed ? 'justify-center p-2.5' : 'justify-between px-2.5 py-2'
                   } ${
                     isGroupActive
-                      ? 'text-emerald-700 dark:text-emerald-400 font-semibold bg-emerald-500/8'
-                      : 'text-slate-700 dark:text-slate-300 font-medium hover:bg-slate-100 dark:hover:bg-slate-800/50'
+                      ? 'text-[#a7f3d0] font-semibold bg-[#34d399]/12'
+                      : 'text-[#c8d6cf] font-medium hover:bg-white/6 hover:text-white'
                   }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
-                    <Icon className="w-4 h-4 shrink-0" />
+                    <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
                     {!sidebarCollapsed && (
                       <span className="truncate">{isId ? group.labelId : group.labelEn}</span>
                     )}
                   </span>
                   {!sidebarCollapsed && (
                     isExpanded ? (
-                      <ChevronDown className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+                      <ChevronDown className="w-3.5 h-3.5 shrink-0 text-[#7f998c]" aria-hidden="true" />
                     ) : (
-                      <ChevronRight className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+                      <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#7f998c]" aria-hidden="true" />
                     )
                   )}
                 </button>
 
                 {/* Expanded Sub-items */}
                 {isExpanded && (
-                  <div className="mt-0.5 ml-3 pl-3 border-l border-slate-200 dark:border-slate-800 space-y-0.5">
+                  <div className="mt-0.5 ml-3 pl-3 border-l border-[#234338] space-y-0.5">
                     {visibleItems.map((item) => {
                       const active = activeRoute === item.id;
                       return (
@@ -201,8 +213,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                           aria-current={active ? 'page' : undefined}
                           className={`w-full flex items-center px-2.5 py-1.5 rounded-md text-xs transition-colors cursor-pointer text-left truncate ${
                             active
-                              ? 'bg-emerald-600/14 text-emerald-700 dark:text-emerald-300 font-semibold'
-                              : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/40 hover:text-slate-900 dark:hover:text-slate-100'
+                              ? 'bg-[#34d399]/14 text-[#a7f3d0] font-semibold'
+                              : 'text-[#9fb6aa] hover:bg-white/6 hover:text-[#e8f1ec]'
                           }`}
                         >
                           <span className="truncate">{isId ? item.labelId : item.labelEn}</span>
@@ -214,8 +226,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
                 {/* Hover Flyout Submenu when Sidebar is Collapsed */}
                 {sidebarCollapsed && (
-                  <div className="hidden group-hover/nav:block absolute left-full top-0 ml-1 w-52 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl p-2 z-50">
-                    <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500 border-b border-slate-100 dark:border-slate-800 mb-1">
+                  <div className="hidden group-hover/nav:block group-focus-within/nav:block absolute left-full top-0 ml-1 w-52 bg-[#13201b] border border-[#263b32] rounded-xl p-2 z-50">
+                    <div className="px-2 py-1 text-[11px] font-semibold text-[#9fb6aa] border-b border-[#1c3a30] mb-1">
                       {isId ? group.labelId : group.labelEn}
                     </div>
                     <div className="space-y-0.5">
@@ -228,8 +240,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                             onClick={() => handleRouteSelect(item.id)}
                             className={`w-full text-left px-2 py-1.5 rounded-md text-xs cursor-pointer ${
                               active
-                                ? 'bg-emerald-600/15 text-emerald-700 dark:text-emerald-300 font-semibold'
-                                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                                ? 'bg-[#34d399]/14 text-[#a7f3d0] font-semibold'
+                                : 'text-[#c8d6cf] hover:bg-white/6'
                             }`}
                           >
                             {isId ? item.labelId : item.labelEn}
@@ -245,14 +257,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         </nav>
 
         {/* Sidebar Footer */}
-        <div className={`p-3 border-t border-slate-200 dark:border-[#222c3a] flex items-center shrink-0 ${sidebarCollapsed ? 'justify-center' : 'justify-between'}`}>
+        <div className={`pc-sidebar-pitch p-3 border-t border-[#1c3a30] flex items-center shrink-0 ${sidebarCollapsed ? 'justify-center' : 'justify-between'}`}>
           <button
             type="button"
             onClick={() => setScreen('title')}
             title="Kembali ke Menu Utama"
-            className="text-xs text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            className="relative z-10 text-xs text-[#9fb6aa] hover:text-white inline-flex items-center gap-1.5 cursor-pointer transition-colors"
           >
-            <Home className="w-3.5 h-3.5 shrink-0" />
+            <Home className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             {!sidebarCollapsed && <span>Menu Utama</span>}
           </button>
         </div>
@@ -261,19 +273,19 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Mobile "Lainnya" Full Navigation Drawer */}
       {mobileMoreOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex flex-col justify-end">
-          <div className="pc-modal-backdrop fixed inset-0 bg-black/55" onClick={() => setMobileMoreOpen(false)} />
+          <div className="pc-modal-backdrop fixed inset-0 bg-black/55" onClick={() => setMobileMoreOpen(false)} aria-hidden="true" />
           <div
             role="dialog"
             aria-modal="true"
             aria-label="Semua menu navigasi"
-            className="pc-modal-panel relative max-h-[86vh] w-full bg-white dark:bg-[#121820] rounded-t-xl border-t border-slate-200 dark:border-[#222c3a] flex flex-col shadow-2xl"
+            className="pc-modal-panel relative max-h-[86vh] w-full bg-[var(--pc-surface)] rounded-t-2xl border-t border-[var(--pc-border)] flex flex-col"
           >
-            <div className="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
+            <div className="px-4 py-3.5 border-b border-[var(--pc-border)] flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2.5">
                 {userClub && <ClubCrest crest={userClub.crest} size={28} imageUrl={getClubAssetUrl(career, userClub.canonicalId)} />}
                 <div>
                   <div className="text-sm font-bold leading-tight">{userClub?.name}</div>
-                  <div className="text-[11px] text-slate-500">{career.manager.name} · S{career.season} W{career.currentWeek}</div>
+                  <div className="text-[11px] text-slate-500">S{career.season} W{career.currentWeek}</div>
                 </div>
               </div>
               <button
@@ -282,18 +294,18 @@ export function AppShell({ children }: { children: ReactNode }) {
                 aria-label="Tutup menu lainnya"
                 className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
 
             {/* Quick Mobile Actions Row */}
-            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 grid grid-cols-3 gap-2 shrink-0">
+            <div className="px-4 py-3 border-b border-[var(--pc-border)] grid grid-cols-3 gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => handleRouteSelect('home.inbox')}
-                className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                className="px-3 py-2 rounded-lg border border-[var(--pc-border)] text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <Inbox className="w-3.5 h-3.5" />
+                <Inbox className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Inbox{unreadCount > 0 ? ` (${unreadCount})` : ''}</span>
               </button>
               <button
@@ -301,9 +313,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                 onClick={() => {
                   updateSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' });
                 }}
-                className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                className="px-3 py-2 rounded-lg border border-[var(--pc-border)] text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                {settings.theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+                {settings.theme === 'dark' ? <Sun className="w-3.5 h-3.5" aria-hidden="true" /> : <Moon className="w-3.5 h-3.5" aria-hidden="true" />}
                 <span>{settings.theme === 'dark' ? 'Terang' : 'Gelap'}</span>
               </button>
               <button
@@ -312,9 +324,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                   setMobileMoreOpen(false);
                   setScreen('title');
                 }}
-                className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                className="px-3 py-2 rounded-lg border border-[var(--pc-border)] text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <Home className="w-3.5 h-3.5" />
+                <Home className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Menu</span>
               </button>
             </div>
@@ -327,7 +339,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 return (
                   <div key={group.id} className="space-y-1.5">
                     <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
-                      <Icon className="w-3.5 h-3.5" />
+                      <Icon className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>{isId ? group.labelId : group.labelEn}</span>
                     </div>
                     <div className="grid grid-cols-2 gap-1.5">
@@ -338,10 +350,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                             key={item.id}
                             type="button"
                             onClick={() => handleRouteSelect(item.id)}
+                            aria-current={active ? 'page' : undefined}
                             className={`px-3 py-2 rounded-lg text-xs text-left truncate border cursor-pointer ${
                               active
                                 ? 'bg-emerald-600/12 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 font-semibold'
-                                : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                                : 'border-[var(--pc-border)] text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/40'
                             }`}
                           >
                             {isId ? item.labelId : item.labelEn}
@@ -360,7 +373,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Main Column */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Topbar */}
-        <header className="sticky top-0 z-20 h-14 px-3 sm:px-6 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#111720]/95 flex items-center justify-between gap-2 sm:gap-4" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
+        <header className="sticky top-0 z-20 h-14 px-3 sm:px-6 border-b border-[var(--pc-border)] bg-[var(--pc-surface)] flex items-center justify-between gap-2 sm:gap-4" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
           {/* Left: Club Identity + Season/Date/Week */}
           <div className="flex items-center gap-2.5 sm:gap-4 min-w-0">
             <button
@@ -374,14 +387,14 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <div className="text-xs sm:text-sm font-semibold truncate group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
                   {userClub?.name}
                 </div>
-                <div className="text-[10px] sm:text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums truncate">
+                <div className="text-[10px] sm:text-[11px] font-mono text-slate-500 tabular-nums truncate">
                   S{career.season}<span className="hidden sm:inline"> · {formatDate(career.currentDate, settings.language)}</span> · W{career.currentWeek}
                 </div>
               </div>
             </button>
           </div>
 
-          {/* Right: Inbox + Search + Save Status + Theme + Lanjut */}
+          {/* Right: Inbox + Search + Save Status + Theme + Advance */}
           <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             {/* Inbox & Media Trigger */}
             <button
@@ -395,7 +408,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100'
               }`}
             >
-              <Inbox className="w-4 h-4" />
+              <Inbox className="w-4 h-4" aria-hidden="true" />
               {unreadCount > 0 && (
                 <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-emerald-600 text-white text-[10px] font-mono font-bold flex items-center justify-center tabular-nums">
                   {unreadCount > 99 ? '99+' : unreadCount}
@@ -407,12 +420,12 @@ export function AppShell({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={() => setGlobalSearchOpen(true)}
-              aria-label="Pencarian global (/)"
+              aria-label="Pencarian global (/)" 
               title="Pencarian global (tekan /)"
               className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100 transition-colors cursor-pointer inline-flex items-center gap-1.5"
             >
-              <Search className="w-4 h-4" />
-              <span className="hidden xl:inline text-[11px] font-mono text-slate-400 border border-slate-300 dark:border-slate-700 px-1.5 py-0.5 rounded leading-none">
+              <Search className="w-4 h-4" aria-hidden="true" />
+              <span className="hidden xl:inline text-[11px] font-mono text-slate-500 border border-[var(--pc-border)] px-1.5 py-0.5 rounded leading-none">
                 /
               </span>
             </button>
@@ -421,24 +434,24 @@ export function AppShell({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={() => saveCurrentCareer(false)}
-              aria-label="Status penyimpanan karier — klik untuk simpan manual"
+              aria-label="Status penyimpanan karier, klik untuk simpan manual"
               title="Klik untuk menyimpan karier secara manual (IndexedDB)"
-              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs border border-[var(--pc-border)] hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
             >
               {saveStatus === 'saving' ? (
                 <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-500" />
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-500" aria-hidden="true" />
                   <span className="hidden md:inline text-slate-500">Menyimpan...</span>
                 </>
               ) : saveStatus === 'error' ? (
                 <>
-                  <AlertCircle className="w-3.5 h-3.5 text-rose-500" />
+                  <AlertCircle className="w-3.5 h-3.5 text-rose-500" aria-hidden="true" />
                   <span className="hidden md:inline text-rose-500">Gagal</span>
                 </>
               ) : (
                 <>
-                  <Check className="w-3.5 h-3.5 text-emerald-500" />
-                  <span className="hidden md:inline text-slate-600 dark:text-slate-400">Tersimpan</span>
+                  <Check className="w-3.5 h-3.5 text-emerald-500" aria-hidden="true" />
+                  <span className="hidden md:inline text-slate-500">Tersimpan</span>
                 </>
               )}
             </button>
@@ -451,7 +464,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               title={settings.theme === 'dark' ? 'Mode terang' : 'Mode gelap'}
               className="hidden sm:inline-flex p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100 transition-colors cursor-pointer"
             >
-              {settings.theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              {settings.theme === 'dark' ? <Sun className="w-4 h-4" aria-hidden="true" /> : <Moon className="w-4 h-4" aria-hidden="true" />}
             </button>
 
             {/* Primary Advance Button */}
@@ -459,9 +472,10 @@ export function AppShell({ children }: { children: ReactNode }) {
               type="button"
               disabled={busy}
               onClick={advanceOneWeek}
-              className="pc-press px-3 sm:px-4 py-2 rounded-md bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              aria-label="Lanjutkan satu pekan"
+              className="pc-btn pc-btn-primary px-3 sm:px-4 py-2 text-xs sm:text-sm"
             >
-              <FastForward className="w-3.5 h-3.5 shrink-0" />
+              <FastForward className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>{busy ? 'Proses...' : 'Lanjut'}</span>
             </button>
           </div>
@@ -474,15 +488,15 @@ export function AppShell({ children }: { children: ReactNode }) {
               <button
                 type="button"
                 onClick={goBack}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111720] text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer shrink-0"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[var(--pc-border)] bg-[var(--pc-surface)] text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer shrink-0"
               >
-                <ArrowLeft className="w-3 h-3" />
+                <ArrowLeft className="w-3 h-3" aria-hidden="true" />
                 <span>Kembali</span>
               </button>
-              <span className="text-slate-400 truncate">
+              <span className="text-slate-500 truncate">
                 {isId ? currentGroup.labelId : currentGroup.labelEn}
               </span>
-              <span className="text-slate-400" aria-hidden="true">/</span>
+              <span className="text-slate-500" aria-hidden="true">/</span>
               <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
                 {isId ? currentItem.labelId : currentItem.labelEn}
               </span>
@@ -500,7 +514,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {/* Mobile Bottom Navigation (exactly 5 items, hidden on desktop) */}
         <nav
           aria-label="Navigasi bawah mobile"
-          className="lg:hidden fixed bottom-0 left-0 right-0 z-30 h-[calc(64px+env(safe-area-inset-bottom))] pb-[env(safe-area-inset-bottom)] bg-white dark:bg-[#111720] border-t border-slate-200 dark:border-slate-800 grid grid-cols-5"
+          className="lg:hidden fixed bottom-0 left-0 right-0 z-30 h-[calc(64px+env(safe-area-inset-bottom))] pb-[env(safe-area-inset-bottom)] bg-[var(--pc-surface)] border-t border-[var(--pc-border)] grid grid-cols-5"
         >
           {MOBILE_BOTTOM_NAV_ITEMS.map((item) => {
             const Icon = item.icon;
@@ -523,10 +537,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                 className={`flex flex-col items-center justify-center gap-0.5 text-[10px] sm:text-[11px] cursor-pointer px-1 ${
                   active
                     ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
-                    : 'text-slate-500 dark:text-slate-400'
+                    : 'text-slate-500'
                 }`}
               >
-                <Icon className="w-4 h-4 shrink-0" />
+                <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span className="truncate max-w-full">
                   {isId && item.labelId === 'Pertandingan' ? (
                     <>

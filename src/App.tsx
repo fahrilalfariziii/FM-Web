@@ -21,7 +21,7 @@ const ModEditorView = lazy(() => import('./components/ModEditorView').then((m) =
 
 function ViewLoadingFallback() {
   return (
-    <div className="p-8 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl flex items-center justify-center min-h-[240px]">
+    <div className="p-8 pc-panel flex items-center justify-center min-h-[240px]">
       <div className="text-xs text-slate-500 animate-pulse">Memuat halaman...</div>
     </div>
   );
@@ -45,7 +45,7 @@ export default function App() {
 
   if (!initialized) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#f4f6f8] dark:bg-[#0b0f14] text-slate-900 dark:text-slate-100">
+      <div className="min-h-screen flex items-center justify-center bg-[var(--pc-canvas)] text-slate-900 dark:text-slate-100">
         <div className="text-center space-y-2">
           <div className="font-[var(--font-display)] text-3xl font-bold tracking-tight">PitchCommand</div>
           <div className="text-xs text-slate-500">Memuat database lokal...</div>
@@ -85,7 +85,7 @@ export default function App() {
           {/* End of Season Summary Modal */}
           {career?.pendingSeasonSummary && (
             <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-              <div className="w-full max-w-md bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-700 rounded-xl p-6 space-y-4">
+              <div className="w-full max-w-md bg-white dark:bg-[var(--pc-surface)] border border-slate-200 dark:border-slate-700 rounded-xl p-6 space-y-4">
                 <h2 className="text-lg font-bold">Ringkasan Akhir Musim {career.pendingSeasonSummary.season}</h2>
                 <div className="space-y-2 text-sm">
                   <div className="flex justify-between"><span className="text-slate-500">Liga</span><span className="font-semibold">{career.pendingSeasonSummary.leagueName}</span></div>

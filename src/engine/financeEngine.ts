@@ -2,7 +2,16 @@ import { clamp } from './prng';
 import { addDays } from '../utils/format';
 import type { CareerState, Club, Facility, FacilityType, FinanceTransaction, Player, StaffMember } from './types';
 
-let txSeq = 0;
+function nextTransactionId(ledger: FinanceTransaction[], date: string): string {
+  const rand =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  let id = `tx-${date}-${rand}`;
+  let suffix = 1;
+  while (ledger.some((t) => t.id === id)) id = `tx-${date}-${rand}-${suffix++}`;
+  return id;
+}
 
 export function recordTransaction(
   ledger: FinanceTransaction[],
@@ -15,9 +24,8 @@ export function recordTransaction(
 ): FinanceTransaction {
   club.balance = Math.round(club.balance + amount);
   updateFinancialStatus(club);
-  txSeq = (txSeq + 1) % 1_000_000;
   const tx: FinanceTransaction = {
-    id: `tx-${date}-${Date.now().toString(36)}-${txSeq}`,
+    id: nextTransactionId(ledger, date),
     clubId: club.id,
     date,
     category,

@@ -5,7 +5,7 @@ export function MatchAnalyticsCharts({ report, homeName, awayName }: { report: M
   return (
     <div className="grid lg:grid-cols-2 gap-5">
       {/* Shot Map SVG */}
-      <div className="p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl space-y-2">
+      <div className="p-4 pc-panel space-y-2">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-semibold">Shot Map & xG</h3>
           <span className="text-[11px] text-slate-500">Besar titik = nilai xG · Hijau = Gol</span>
@@ -44,7 +44,7 @@ export function MatchAnalyticsCharts({ report, homeName, awayName }: { report: M
       </div>
 
       {/* Cumulative xG Timeline */}
-      <div className="p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl space-y-2">
+      <div className="p-4 pc-panel space-y-2">
         <h3 className="text-sm font-semibold">Linimasa xG Kumulatif</h3>
         <div className="h-[210px] w-full">
           <ResponsiveContainer width="100%" height="100%">
@@ -61,7 +61,7 @@ export function MatchAnalyticsCharts({ report, homeName, awayName }: { report: M
       </div>
 
       {/* Passing Network (Home) */}
-      <div className="p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl space-y-2">
+      <div className="p-4 pc-panel space-y-2">
         <h3 className="text-sm font-semibold">Passing Network ({homeName})</h3>
         <svg viewBox="0 0 100 62" className="w-full rounded-lg bg-[#0f172a] border border-slate-800">
           <rect x="2" y="2" width="96" height="58" fill="none" stroke="rgba(148,163,184,0.3)" strokeWidth="0.4" />
@@ -112,7 +112,7 @@ export function MatchAnalyticsCharts({ report, homeName, awayName }: { report: M
       </div>
 
       {/* Heatmap (Home) */}
-      <div className="p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl space-y-2">
+      <div className="p-4 pc-panel space-y-2">
         <h3 className="text-sm font-semibold">Heatmap Aktivitas ({homeName})</h3>
         <svg viewBox="0 0 100 62" className="w-full rounded-lg bg-[#0b1320] border border-slate-800">
           <rect x="2" y="2" width="96" height="58" fill="none" stroke="rgba(148,163,184,0.3)" strokeWidth="0.4" />

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Ticket } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useGameStore } from '../store/useGameStore';
 import {
@@ -20,6 +21,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { WageManagementView } from './WageManagementView';
 import { getClubAssetUrl } from '../utils/assets';
 import { EntityPhoto } from './EntityPhoto';
+import { Dialog } from './Dialog';
 
 export function ClubFinanceView() {
   const {
@@ -41,6 +43,7 @@ export function ClubFinanceView() {
   } = useGameStore();
   const [tab, setTab] = useState<'overview' | 'finance' | 'wages' | 'facilities' | 'staff' | 'supporters' | 'jobs'>('overview');
   const [forcedSalePlayerId, setForcedSalePlayerId] = useState('');
+  const [ticketOpen, setTicketOpen] = useState(false);
   const [expandedFacilityType, setExpandedFacilityType] = useState<FacilityType | null>(null);
   const [confirmState, setConfirmState] = useState<{
     title: string;
@@ -88,7 +91,13 @@ export function ClubFinanceView() {
         <div className="flex items-center gap-3">
           <ClubCrest crest={club.crest} size={40} imageUrl={getClubAssetUrl(career, club.canonicalId)} />
           <div>
-            <h1 className="text-xl font-bold tracking-tight">{club.name}</h1>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="pc-title">{club.name}</h1>
+              <button type="button" onClick={() => setTicketOpen(true)} className="pc-btn">
+                <Ticket className="w-3.5 h-3.5" aria-hidden="true" />
+                Tiket & Fasilitas
+              </button>
+            </div>
             <div className="text-xs text-slate-500">
               {club.city} · Berdiri {club.founded} · {club.stadiumName} ({club.stadiumCapacity.toLocaleString('id-ID')} kursi)
             </div>
@@ -122,7 +131,7 @@ export function ClubFinanceView() {
                 navigateTo(routeMap[id]);
               }}
               className={`px-3 py-1.5 text-xs font-medium rounded-md cursor-pointer whitespace-nowrap ${
-                tab === id ? 'bg-white dark:bg-[#111720] text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
+                tab === id ? 'bg-white dark:bg-[var(--pc-surface)] text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
               }`}
             >
               {label}
@@ -133,7 +142,7 @@ export function ClubFinanceView() {
 
       {tab === 'overview' && (
         <div className="grid lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-7 p-5 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+          <div className="lg:col-span-7 p-5 pc-panel space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold">Kepercayaan Dewan Direksi</h2>
               <span className="font-mono text-lg font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">{club.boardConfidence}/100</span>
@@ -162,7 +171,7 @@ export function ClubFinanceView() {
             </div>
           </div>
 
-          <div className="lg:col-span-5 p-5 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl space-y-2.5 text-xs">
+          <div className="lg:col-span-5 p-5 pc-panel space-y-2.5 text-xs">
             <h2 className="text-sm font-semibold mb-2">Identitas & Kepemilikan</h2>
             <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800"><span className="text-slate-500">Pemilik</span><span className="font-medium">{club.ownerName}</span></div>
             <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800"><span className="text-slate-500">Presiden</span><span className="font-medium">{club.presidentName}</span></div>
@@ -195,7 +204,7 @@ export function ClubFinanceView() {
                 <select
                   value={forcedSalePlayerId}
                   onChange={(event) => setForcedSalePlayerId(event.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]"
                 >
                   <option value="">Pilih pemain</option>
                   {forcedSaleCandidates.map((player) => (
@@ -236,19 +245,19 @@ export function ClubFinanceView() {
       {tab === 'finance' && (
         <div className="space-y-5">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl">
+            <div className="p-4 pc-panel">
               <div className="text-xs text-slate-500">Saldo Kas</div>
               <div className={`font-mono text-xl font-bold tabular-nums mt-1 ${club.balance < 0 ? 'text-rose-500' : ''}`}>{formatMoney(club.balance, settings.currency)}</div>
             </div>
-            <div className="p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl">
+            <div className="p-4 pc-panel">
               <div className="text-xs text-slate-500">Proyeksi Pendapatan / Thn</div>
               <div className="font-mono text-xl font-bold tabular-nums mt-1 text-emerald-600 dark:text-emerald-400">{formatMoney(projectedRevenue, settings.currency)}</div>
             </div>
-            <div className="p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl">
+            <div className="p-4 pc-panel">
               <div className="text-xs text-slate-500">Beban Gaji / Pekan</div>
               <div className="font-mono text-xl font-bold tabular-nums mt-1">{formatMoney(weeklyPlayerWages + weeklyStaffWages, settings.currency)}</div>
             </div>
-            <div className="p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl">
+            <div className="p-4 pc-panel">
               <div className="text-xs text-slate-500">Status FFP (Gaji/Pendapatan)</div>
               <div className={`font-mono text-xl font-bold tabular-nums mt-1 ${ffp.compliant ? 'text-emerald-500' : 'text-rose-500'}`}>
                 {(ffp.ratio * 100).toFixed(0)}% · {ffp.compliant ? 'Patuh' : 'Waspada'}
@@ -257,7 +266,7 @@ export function ClubFinanceView() {
           </div>
 
           <div className="grid lg:grid-cols-12 gap-5">
-            <div className="lg:col-span-6 p-5 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="lg:col-span-6 p-5 pc-panel space-y-4">
               <h2 className="text-sm font-semibold">Penyesuaian Anggaran & Harga Tiket</h2>
               <div className="space-y-3 text-xs">
                 <div className="flex justify-between">
@@ -296,7 +305,7 @@ export function ClubFinanceView() {
               </div>
             </div>
 
-            <div className="lg:col-span-6 p-5 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl space-y-3 text-xs">
+            <div className="lg:col-span-6 p-5 pc-panel space-y-3 text-xs">
               <h2 className="text-sm font-semibold">Sponsor & Pinjaman</h2>
               {club.sponsors.map((sp) => (
                 <div key={sp.id} className="flex justify-between py-2 border-b border-slate-100 dark:border-slate-800">
@@ -323,7 +332,7 @@ export function ClubFinanceView() {
             </div>
           </div>
 
-          <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+          <div className="pc-panel overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 text-sm font-semibold">Buku Besar Keuangan (Audit Ledger)</div>
             <div className="max-h-72 overflow-y-auto">
               <table className="w-full text-xs">
@@ -368,7 +377,7 @@ export function ClubFinanceView() {
               const nextDeltas = getFacilityUpgradeDelta(f.type, f.level, club);
               const isExpanded = expandedFacilityType === f.type;
               return (
-                <div key={f.id} className="p-5 bg-white dark:bg-[#121820] border border-slate-200 dark:border-slate-800 rounded-lg flex flex-col justify-between gap-4">
+                <div key={f.id} className="p-5 bg-white dark:bg-[var(--pc-surface)] border border-slate-200 dark:border-slate-800 rounded-lg flex flex-col justify-between gap-4">
                   <div className="space-y-3">
                     <div className="flex items-start justify-between gap-2">
                       <div>
@@ -455,7 +464,7 @@ export function ClubFinanceView() {
           </div>
 
           {expandedFacilityType && (
-            <div className="pc-modal-panel p-5 bg-white dark:bg-[#121820] border border-slate-200 dark:border-slate-800 rounded-lg space-y-3">
+            <div className="pc-modal-panel p-5 bg-white dark:bg-[var(--pc-surface)] border border-slate-200 dark:border-slate-800 rounded-lg space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h2 className="text-sm font-semibold">Roadmap {facilityLabel(expandedFacilityType)} (Level 1–10)</h2>
@@ -513,7 +522,7 @@ export function ClubFinanceView() {
 
       {tab === 'staff' && (
         <div className="space-y-5">
-          <div className="p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl space-y-3">
+          <div className="p-4 pc-panel space-y-3">
             <h2 className="text-sm font-semibold">Delegasi Tugas ke Staf</h2>
             <div className="flex flex-wrap gap-4 text-xs">
               {([
@@ -535,7 +544,7 @@ export function ClubFinanceView() {
           </div>
 
           <div className="grid lg:grid-cols-2 gap-5">
-            <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+            <div className="pc-panel overflow-hidden">
               <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 text-sm font-semibold">Staf Klub Saat Ini ({clubStaff.length})</div>
               <div className="divide-y divide-slate-100 dark:divide-slate-800/70">
                 {clubStaff.map((s) => (
@@ -577,7 +586,7 @@ export function ClubFinanceView() {
               </div>
             </div>
 
-            <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+            <div className="pc-panel overflow-hidden">
               <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 text-sm font-semibold">Bursa Staf Tersedia</div>
               <div className="divide-y divide-slate-100 dark:divide-slate-800/70">
                 {freeStaff.map((s) => (
@@ -619,7 +628,7 @@ export function ClubFinanceView() {
 
       {tab === 'jobs' && (
         <div className="space-y-5">
-          <div className="p-5 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl flex flex-wrap items-center justify-between gap-4">
+          <div className="p-5 pc-panel flex flex-wrap items-center justify-between gap-4">
             <div>
               <div className="text-base font-bold">{career.manager.name}</div>
               <div className="text-xs text-slate-500 mt-0.5">
@@ -660,7 +669,7 @@ export function ClubFinanceView() {
             </div>
           </div>
 
-          <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-200 dark:divide-slate-800">
+          <div className="pc-panel divide-y divide-slate-200 dark:divide-slate-800">
             <div className="px-4 py-3 text-sm font-semibold">Lowongan Klub Tersedia (Mode Journeyman)</div>
             {career.jobVacancies.length === 0 ? (
               <div className="p-6 text-sm text-slate-500">Tidak ada lowongan terbuka saat ini.</div>
@@ -689,7 +698,7 @@ export function ClubFinanceView() {
       )}
       {tab === 'supporters' && (
         <div className="grid lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-7 p-5 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+          <div className="lg:col-span-7 p-5 pc-panel space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold">Sentimen & Basis Suporter</h2>
               <span className={`font-mono text-lg font-bold tabular-nums ${club.supporterMood >= 65 ? 'text-emerald-600 dark:text-emerald-400' : club.supporterMood >= 45 ? 'text-amber-500' : 'text-rose-500'}`}>
@@ -781,7 +790,7 @@ export function ClubFinanceView() {
               </button>
             </div>
           </div>
-          <div className="lg:col-span-5 p-5 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl space-y-3 text-xs">
+          <div className="lg:col-span-5 p-5 pc-panel space-y-3 text-xs">
             <h2 className="text-sm font-semibold">Ekspektasi & Atmosfer</h2>
             <div className="flex justify-between py-2 border-b border-slate-100 dark:border-slate-800">
               <span className="text-slate-500">Stadion Kandang</span>
@@ -808,6 +817,81 @@ export function ClubFinanceView() {
           </div>
         </div>
       )}
+
+      <Dialog
+        open={ticketOpen}
+        onClose={() => setTicketOpen(false)}
+        title="Konfirmasi Tiket & Fasilitas"
+        description="Atur harga tiket kandang dan cek kesiapan fasilitas klub."
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                setTab('facilities');
+                navigateTo('club.facilities');
+                setTicketOpen(false);
+              }}
+              className="pc-btn"
+            >
+              Buka Fasilitas
+            </button>
+            <button type="button" onClick={() => setTicketOpen(false)} className="pc-btn pc-btn-primary">
+              Tutup
+            </button>
+          </>
+        }
+      >
+        <div className="grid grid-cols-2 gap-2 text-xs">
+          <div className="p-3 rounded-lg border border-[var(--pc-border)]">
+            <div className="text-slate-500">Saldo Kas</div>
+            <div className="font-mono font-semibold tabular-nums">{formatMoney(club.balance, settings.currency)}</div>
+          </div>
+          <div className="p-3 rounded-lg border border-[var(--pc-border)]">
+            <div className="text-slate-500">Proyeksi Pendapatan</div>
+            <div className="font-mono font-semibold tabular-nums">{formatMoney(projectedRevenue, settings.currency)}</div>
+          </div>
+          <div className="p-3 rounded-lg border border-[var(--pc-border)] col-span-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-slate-500">Harga Tiket Kandang</span>
+              <span className="font-mono font-semibold tabular-nums">€{club.ticketPrice}</span>
+            </div>
+            <input
+              type="range"
+              min={8}
+              max={120}
+              aria-label="Harga tiket kandang"
+              value={club.ticketPrice}
+              onChange={(e) => updateTicketPrice(Number(e.target.value))}
+              className="w-full mt-2 accent-emerald-600"
+            />
+            <div className="text-[11px] text-slate-500 mt-1">
+              {club.ticketPrice <= 28
+                ? 'Terjangkau: atmosfer kandang lebih penuh.'
+                : club.ticketPrice <= 55
+                ? 'Wajar untuk performa kompetitif.'
+                : 'Tinggi: suporter menuntut hasil bagus.'}
+            </div>
+          </div>
+          <div className="p-3 rounded-lg border border-[var(--pc-border)] col-span-2">
+            <div className="text-slate-500 mb-1.5">Kepatuhan FFP (rasio gaji/pendapatan)</div>
+            <div className={`font-semibold ${ffp.compliant ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'}`}>
+              {Math.round(ffp.ratio * 100)}% · {ffp.compliant ? 'Patuh' : 'Melampaui batas'}
+            </div>
+          </div>
+        </div>
+        <div className="space-y-1.5 text-xs">
+          <div className="font-semibold text-slate-900 dark:text-slate-100">Fasilitas Klub</div>
+          {facilities.map((f) => (
+            <div key={f.id} className="flex items-center justify-between gap-2 py-1 border-b border-[var(--pc-border)] last:border-0">
+              <span>{facilityLabel(f.type)}</span>
+              <span className="font-mono tabular-nums text-slate-500">
+                Lv {f.level}/10 · {f.upgradeTargetLevel ? `Upgrade ke ${f.upgradeTargetLevel}` : formatMoney(facilityUpgradeCost(f.type, f.level), settings.currency)}
+              </span>
+            </div>
+          ))}
+        </div>
+      </Dialog>
 
       <ConfirmDialog
         open={Boolean(confirmState)}

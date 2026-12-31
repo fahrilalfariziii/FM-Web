@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Calendar, Eye, EyeOff, Play, SlidersHorizontal, ArrowRight, Download } from 'lucide-react';
+import { Calendar, Eye, EyeOff, Play, SlidersHorizontal, Download } from 'lucide-react';
 import { useGameStore } from '../store/useGameStore';
 import { computeStandings } from '../engine/competitionEngine';
 import { calculateWeeklyStaffWages, calculateWeeklyWageBill } from '../engine/financeEngine';
@@ -8,6 +8,7 @@ import { exportCareerToGzipBytes, triggerDownloadBytes } from '../db/saveManager
 import { formatDate, formatMoney, overallFromCa } from '../utils/format';
 import { ClubCrest } from './ClubCrest';
 import { ClubBadge } from './ClubBadge';
+import { Dialog } from './Dialog';
 import { getClubAssetUrl } from '../utils/assets';
 
 const WIDGET_META = [
@@ -115,7 +116,7 @@ export function DashboardView() {
           <div className="flex items-center gap-3.5">
             <ClubCrest crest={data.club.crest} size={48} imageUrl={getClubAssetUrl(career, data.club.canonicalId)} />
             <div>
-              <h1 className="text-2xl font-bold tracking-tight">Ringkasan Klub — {data.club.name}</h1>
+              <h1 className="pc-title">Ringkasan Klub: {data.club.name}</h1>
               <p className="text-xs text-slate-500">
                 {data.club.city}, {data.club.country} · Berdiri {data.club.founded} · {data.club.stadiumName} ({data.club.stadiumCapacity.toLocaleString('id-ID')} kursi)
               </p>
@@ -131,22 +132,22 @@ export function DashboardView() {
         </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl">
+          <div className="p-4 pc-panel">
             <div className="text-xs text-slate-500">Peringkat Liga</div>
             <div className="font-mono text-2xl font-bold tabular-nums mt-1">#{data.position}</div>
             <div className="text-xs text-slate-500 mt-1">{data.league.name}</div>
           </div>
-          <div className="p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl">
+          <div className="p-4 pc-panel">
             <div className="text-xs text-slate-500">Kepercayaan Dewan</div>
             <div className="font-mono text-2xl font-bold tabular-nums mt-1 text-emerald-600 dark:text-emerald-400">{data.club.boardConfidence}/100</div>
             <div className="text-xs text-slate-500 mt-1">Suporter: {data.club.supporterMood}%</div>
           </div>
-          <div className="p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl">
+          <div className="p-4 pc-panel">
             <div className="text-xs text-slate-500">Saldo Kas</div>
             <div className="font-mono text-2xl font-bold tabular-nums mt-1">{formatMoney(data.club.balance, settings.currency)}</div>
             <div className="text-xs text-slate-500 mt-1">Status: {statusText}</div>
           </div>
-          <div className="p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl">
+          <div className="p-4 pc-panel">
             <div className="text-xs text-slate-500">Reputasi Klub</div>
             <div className="font-mono text-2xl font-bold tabular-nums mt-1">{data.club.reputation}</div>
             <div className="text-xs text-slate-500 mt-1">Fans: {data.club.fanBase.toLocaleString('id-ID')}</div>
@@ -154,7 +155,7 @@ export function DashboardView() {
         </div>
 
         <div className="grid lg:grid-cols-2 gap-6">
-          <section className="p-5 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl space-y-3">
+          <section className="p-5 pc-panel space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold">Pemain Kunci</h2>
               <button type="button" onClick={() => navigateTo('squad.profile')} className="text-xs text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer">
@@ -176,7 +177,7 @@ export function DashboardView() {
             </div>
           </section>
 
-          <section className="p-5 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl space-y-3">
+          <section className="p-5 pc-panel space-y-3">
             <h2 className="text-sm font-semibold">Target Musim Ini</h2>
             <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
               {data.club.boardObjectives.map((obj) => (
@@ -199,14 +200,14 @@ export function DashboardView() {
     return (
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Agenda & Tenggat</h1>
+          <h1 className="pc-title">Agenda & Tenggat</h1>
           <p className="text-xs text-slate-500 mt-0.5">
             Daftar pertandingan mendatang dan keputusan mendesak yang perlu Anda tindak lanjuti.
           </p>
         </div>
 
         <div className="grid lg:grid-cols-12 gap-6">
-          <section className="lg:col-span-6 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+          <section className="lg:col-span-6 pc-panel overflow-hidden">
             <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <h2 className="text-sm font-semibold">Keputusan Mendesak</h2>
               <span className="text-xs font-mono text-slate-500">{data.urgentActions.length}</span>
@@ -234,7 +235,7 @@ export function DashboardView() {
             )}
           </section>
 
-          <section className="lg:col-span-6 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+          <section className="lg:col-span-6 pc-panel overflow-hidden">
             <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <h2 className="text-sm font-semibold">Jadwal Pertandingan Mendatang</h2>
               <button type="button" onClick={() => navigateTo('match.fixtures')} className="text-xs text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer">
@@ -303,51 +304,59 @@ export function DashboardView() {
 
       {/* 1. Header Karier */}
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
+        <div className="flex items-center gap-3.5 min-w-0">
           <ClubCrest crest={data.club.crest} size={46} imageUrl={getClubAssetUrl(career, data.club.canonicalId)} />
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">Command Center</h1>
-            <div className="text-xs text-slate-500 dark:text-slate-400">
-              {data.club.name} · Musim {career.season}/{career.season + 1} · {data.league.name} · Peringkat <span className="font-mono tabular-nums font-semibold text-slate-800 dark:text-slate-200">#{data.position}</span> · Kepercayaan Dewan <span className="font-mono tabular-nums font-semibold text-emerald-600 dark:text-emerald-400">{data.club.boardConfidence}/100</span>
+          <div className="min-w-0">
+            <h1 className="pc-title">Command Center</h1>
+            <div className="text-xs text-slate-500 mt-0.5">
+              {data.club.name} · Musim {career.season}/{career.season + 1} · {data.league.name} · Peringkat <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">#{data.position}</span> · Kepercayaan Dewan <span className="font-mono tabular-nums font-semibold text-emerald-600 dark:text-emerald-400">{data.club.boardConfidence}/100</span>
             </div>
           </div>
         </div>
 
         <button
           type="button"
-          onClick={() => setCustomizeOpen((v) => !v)}
-          className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111720] hover:bg-slate-50 dark:hover:bg-slate-800/60 inline-flex items-center gap-1.5 cursor-pointer"
+          onClick={() => setCustomizeOpen(true)}
+          className="pc-btn"
         >
-          <SlidersHorizontal className="w-3.5 h-3.5" />
+          <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
           Atur Widget
         </button>
       </div>
 
-      {customizeOpen && (
-        <div className="p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl">
-          <div className="text-xs font-medium text-slate-500 mb-3">Tampilkan atau sembunyikan panel Command Center:</div>
-          <div className="flex flex-wrap gap-2">
-            {WIDGET_META.map((w) => {
-              const isHidden = hidden.has(w.id);
-              return (
-                <button
-                  key={w.id}
-                  type="button"
-                  onClick={() => toggleWidget(w.id)}
-                  className={`px-3 py-1.5 text-xs rounded-md border inline-flex items-center gap-1.5 cursor-pointer ${
-                    isHidden
-                      ? 'border-slate-200 dark:border-slate-800 text-slate-400'
-                      : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-medium'
-                  }`}
-                >
-                  {isHidden ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-                  {w.label}
-                </button>
-              );
-            })}
-          </div>
+      <Dialog
+        open={customizeOpen}
+        onClose={() => setCustomizeOpen(false)}
+        title="Atur Panel Beranda"
+        description="Tampilkan atau sembunyikan panel di Command Center. Perubahan langsung tersimpan di pengaturan karier."
+        footer={
+          <button type="button" onClick={() => setCustomizeOpen(false)} className="pc-btn pc-btn-primary">
+            Selesai
+          </button>
+        }
+      >
+        <div className="flex flex-wrap gap-2">
+          {WIDGET_META.map((w) => {
+            const isHidden = hidden.has(w.id);
+            return (
+              <button
+                key={w.id}
+                type="button"
+                aria-pressed={!isHidden}
+                onClick={() => toggleWidget(w.id)}
+                className={`px-3 py-2 text-xs rounded-lg border inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                  isHidden
+                    ? 'border-[var(--pc-border)] text-slate-500'
+                    : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-medium'
+                }`}
+              >
+                {isHidden ? <EyeOff className="w-3.5 h-3.5" aria-hidden="true" /> : <Eye className="w-3.5 h-3.5" aria-hidden="true" />}
+                {w.label}
+              </button>
+            );
+          })}
         </div>
-      )}
+      </Dialog>
 
       {/* Akses Cepat */}
       <section aria-label="Akses Cepat" className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -361,35 +370,32 @@ export function DashboardView() {
             key={q.route}
             type="button"
             onClick={() => navigateTo(q.route)}
-            className="px-4 py-2.5 rounded-xl bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 hover:border-emerald-500/50 hover:bg-emerald-500/5 text-left transition-colors cursor-pointer flex items-center justify-between gap-2"
+            className="pc-panel px-4 py-2.5 text-left transition-colors cursor-pointer hover:border-emerald-500/60 space-y-0.5"
           >
-            <div>
-              <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">{q.label}</div>
-              <div className="text-[11px] text-slate-500">{q.sub}</div>
-            </div>
-            <ArrowRight className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <span className="block text-xs font-semibold text-slate-900 dark:text-slate-100">{q.label}</span>
+            <span className="block text-[11px] text-slate-500">{q.sub}</span>
           </button>
         ))}
       </section>
 
-      {/* 2. Pertandingan Berikutnya */}
+      {/* 2. Pertandingan Berikutnya: papan skor sebagai titik fokus */}
       {!hidden.has('next_match') && (
-        <section className="p-5 sm:p-6 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl">
-          <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
+        <section className="pc-scoreboard p-5 sm:p-6" aria-label="Pertandingan berikutnya">
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-4 mb-4">
             <div>
-              <h2 className="text-sm font-semibold">Pertandingan Berikutnya</h2>
+              <h2 className="text-sm font-semibold text-white">Pertandingan Berikutnya</h2>
               {data.nextMatch && (
-                <div className="text-xs text-slate-500 mt-0.5">
+                <div className="text-xs text-[#9fb6aa] mt-0.5">
                   {data.nextMatch.competitionName} · {formatDate(data.nextMatch.date, settings.language)} · {data.nextMatch.isDerby ? 'DERBY' : `Pekan ${data.nextMatch.matchday}`}
                 </div>
               )}
             </div>
             {data.nextMatch && (
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => navigateTo('squad.tactics')}
-                  className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                  className="px-3 py-1.5 text-xs font-semibold rounded-[10px] border border-white/20 text-[#e8f1ec] hover:bg-white/10 cursor-pointer"
                 >
                   Atur Taktik
                 </button>
@@ -399,9 +405,9 @@ export function DashboardView() {
                     setActiveFixtureId(data.nextMatch!.id);
                     navigateTo('match.center');
                   }}
-                  className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white inline-flex items-center gap-1.5 cursor-pointer"
+                  className="px-4 py-1.5 text-xs font-semibold rounded-[10px] bg-[#34d399] hover:bg-[#6ee7b7] text-[#082018] inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Play className="w-3.5 h-3.5" />
+                  <Play className="w-3.5 h-3.5" aria-hidden="true" />
                   Match Center
                 </button>
               </div>
@@ -409,46 +415,47 @@ export function DashboardView() {
           </div>
 
           {data.nextMatch ? (
-            <div className="flex items-center justify-between gap-2 sm:gap-4 py-4 px-3 sm:px-4 rounded-lg bg-slate-50 dark:bg-slate-900/50 border border-slate-200/70 dark:border-slate-800">
+            <div className="relative z-10 flex items-center justify-between gap-2 sm:gap-4 py-4 px-2 sm:px-4">
               <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3 min-w-0 flex-1 text-center sm:text-left">
                 {data.nextMatch.homeClubId === data.club.id ? (
-                  <ClubCrest crest={data.club.crest} size={42} imageUrl={getClubAssetUrl(career, data.club.canonicalId)} />
+                  <ClubCrest crest={data.club.crest} size={44} imageUrl={getClubAssetUrl(career, data.club.canonicalId)} />
                 ) : oppClub ? (
-                  <ClubCrest crest={oppClub.crest} size={42} imageUrl={getClubAssetUrl(career, oppClub.canonicalId)} />
+                  <ClubCrest crest={oppClub.crest} size={44} imageUrl={getClubAssetUrl(career, oppClub.canonicalId)} />
                 ) : null}
                 <div className="min-w-0 w-full">
-                  <div className="text-xs sm:text-base font-bold leading-snug line-clamp-2 sm:truncate">{data.nextMatch.homeName}</div>
-                  <div className="text-[11px] sm:text-xs text-slate-500">Kandang</div>
+                  <div className="text-xs sm:text-base font-bold leading-snug line-clamp-2 sm:truncate text-white">{data.nextMatch.homeName}</div>
+                  <div className="text-[11px] sm:text-xs text-[#9fb6aa]">Kandang</div>
                 </div>
               </div>
               <div className="text-center shrink-0 px-1 sm:px-2">
-                <div className="font-[var(--font-display)] text-lg sm:text-2xl font-bold text-slate-400">VS</div>
+                <div className="font-[var(--font-display)] text-xl sm:text-3xl font-extrabold text-[#a7f3d0]">VS</div>
+                <div className="text-[10px] font-mono text-[#9fb6aa] mt-0.5">PEKAN {data.nextMatch.matchday}</div>
               </div>
               <div className="flex flex-col-reverse sm:flex-row items-center justify-end gap-2 sm:gap-3 min-w-0 flex-1 text-center sm:text-right">
                 <div className="min-w-0 w-full">
-                  <div className="text-xs sm:text-base font-bold leading-snug line-clamp-2 sm:truncate">{data.nextMatch.awayName}</div>
-                  <div className="text-[11px] sm:text-xs text-slate-500">Tandang</div>
+                  <div className="text-xs sm:text-base font-bold leading-snug line-clamp-2 sm:truncate text-white">{data.nextMatch.awayName}</div>
+                  <div className="text-[11px] sm:text-xs text-[#9fb6aa]">Tandang</div>
                 </div>
                 {data.nextMatch.awayClubId === data.club.id ? (
-                  <ClubCrest crest={data.club.crest} size={42} imageUrl={getClubAssetUrl(career, data.club.canonicalId)} />
+                  <ClubCrest crest={data.club.crest} size={44} imageUrl={getClubAssetUrl(career, data.club.canonicalId)} />
                 ) : oppClub ? (
-                  <ClubCrest crest={oppClub.crest} size={42} imageUrl={getClubAssetUrl(career, oppClub.canonicalId)} />
+                  <ClubCrest crest={oppClub.crest} size={44} imageUrl={getClubAssetUrl(career, oppClub.canonicalId)} />
                 ) : null}
               </div>
             </div>
           ) : (
-            <div className="text-sm text-slate-500 py-4">Tidak ada laga tersisa musim ini. Tekan Lanjut untuk tutup musim.</div>
+            <div className="relative z-10 text-sm text-[#c8d6cf] py-4">Tidak ada laga tersisa musim ini. Tekan Lanjut untuk tutup musim.</div>
           )}
 
           {data.lastMatch && (
-            <div className="mt-4 pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500">
+            <div className="relative z-10 mt-4 pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs text-[#9fb6aa]">
               <span className="inline-flex flex-wrap items-center gap-1.5 min-w-0">
                 <span>Hasil terakhir:</span>
-                <ClubBadge career={career} clubId={data.lastMatch.homeClubId} clubName={data.lastMatch.homeName} size={18} textClassName="font-medium text-slate-800 dark:text-slate-200" />
-                <span className="font-mono tabular-nums font-semibold text-emerald-600 dark:text-emerald-400">
-                  {data.lastMatch.homeScore}–{data.lastMatch.awayScore}
+                <ClubBadge career={career} clubId={data.lastMatch.homeClubId} clubName={data.lastMatch.homeName} size={18} textClassName="font-medium text-[#e8f1ec]" />
+                <span className="font-mono tabular-nums font-semibold text-[#a7f3d0]">
+                  {data.lastMatch.homeScore}:{data.lastMatch.awayScore}
                 </span>
-                <ClubBadge career={career} clubId={data.lastMatch.awayClubId} clubName={data.lastMatch.awayName} size={18} reverse textClassName="font-medium text-slate-800 dark:text-slate-200" />
+                <ClubBadge career={career} clubId={data.lastMatch.awayClubId} clubName={data.lastMatch.awayName} size={18} reverse textClassName="font-medium text-[#e8f1ec]" />
               </span>
               <button
                 type="button"
@@ -456,7 +463,7 @@ export function DashboardView() {
                   setActiveFixtureId(data.lastMatch!.id);
                   navigateTo('match.analysis');
                 }}
-                className="text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer whitespace-nowrap shrink-0"
+                className="text-[#a7f3d0] hover:underline cursor-pointer whitespace-nowrap shrink-0"
               >
                 Lihat Analisis
               </button>
@@ -467,7 +474,7 @@ export function DashboardView() {
 
       {/* 3. Keputusan Mendesak */}
       {!hidden.has('actions') && (
-        <section className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+        <section className="pc-panel overflow-hidden">
           <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
             <h2 className="text-sm font-semibold">Keputusan Mendesak</h2>
             <span className="text-xs font-mono text-slate-500 tabular-nums">{data.urgentActions.length}</span>
@@ -485,10 +492,9 @@ export function DashboardView() {
                   <button
                     type="button"
                     onClick={() => navigateTo('home.inbox')}
-                    className="px-3 py-1.5 text-xs font-medium rounded-md border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap cursor-pointer inline-flex items-center gap-1"
+                    className="pc-btn whitespace-nowrap"
                   >
                     Tindak
-                    <ArrowRight className="w-3 h-3" />
                   </button>
                 </div>
               ))}
@@ -503,7 +509,7 @@ export function DashboardView() {
           <button
             type="button"
             onClick={() => navigateTo('club.finance')}
-            className="p-4 text-left bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 hover:border-emerald-500/40 rounded-xl transition-colors cursor-pointer"
+            className="pc-panel p-4 text-left hover:border-emerald-500/40 transition-colors cursor-pointer"
           >
             <div className="text-xs text-slate-500">Saldo Klub</div>
             <div className={`font-mono text-xl font-semibold tabular-nums mt-1 ${data.club.balance < 0 ? 'text-rose-500' : ''}`}>
@@ -514,7 +520,7 @@ export function DashboardView() {
           <button
             type="button"
             onClick={() => navigateTo('club.wages')}
-            className={`p-4 text-left bg-white dark:bg-[#111720] border rounded-xl transition-colors cursor-pointer ${
+            className={`p-4 text-left bg-white dark:bg-[var(--pc-surface)] border rounded-xl transition-colors cursor-pointer ${
               data.isOverWageBudget ? 'border-rose-500/50 hover:border-rose-500' : 'border-slate-200 dark:border-slate-800 hover:border-emerald-500/40'
             }`}
           >
@@ -533,7 +539,7 @@ export function DashboardView() {
           <button
             type="button"
             onClick={() => navigateTo('squad.training')}
-            className="p-4 text-left bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 hover:border-emerald-500/40 rounded-xl transition-colors cursor-pointer"
+            className="pc-panel p-4 text-left hover:border-emerald-500/40 transition-colors cursor-pointer"
           >
             <div className="text-xs text-slate-500">Kebugaran & Moral</div>
             <div className="font-mono text-xl font-semibold tabular-nums mt-1">{data.avgFitness}% · {data.avgMorale}%</div>
@@ -542,7 +548,7 @@ export function DashboardView() {
           <button
             type="button"
             onClick={() => navigateTo('club.board')}
-            className="p-4 text-left bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 hover:border-emerald-500/40 rounded-xl transition-colors cursor-pointer"
+            className="pc-panel p-4 text-left hover:border-emerald-500/40 transition-colors cursor-pointer"
           >
             <div className="text-xs text-slate-500">Target Dewan</div>
             <div className="text-[13px] font-semibold mt-1.5 leading-snug line-clamp-2">
@@ -556,7 +562,7 @@ export function DashboardView() {
       {/* 5. Berita dan Aktivitas */}
       <div className="grid lg:grid-cols-12 gap-6">
         {!hidden.has('news_feed') && (
-          <section className="lg:col-span-8 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+          <section className="lg:col-span-8 pc-panel overflow-hidden">
             <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <h2 className="text-sm font-semibold">Berita Klub & Dunia</h2>
               <button type="button" onClick={() => navigateTo('home.inbox')} className="text-xs text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer">
@@ -583,7 +589,7 @@ export function DashboardView() {
         )}
 
         {!hidden.has('finance_snap') && (
-          <section className="lg:col-span-4 p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl space-y-2.5">
+          <section className="lg:col-span-4 p-4 pc-panel space-y-2.5">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold">Aktivitas Terbaru</h2>
               <button type="button" onClick={() => navigateTo('club.finance')} className="text-xs text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer">
@@ -605,7 +611,7 @@ export function DashboardView() {
       {/* 6. Klasemen dan Jadwal */}
       <div className="grid lg:grid-cols-12 gap-6">
         {!hidden.has('league_mini') && (
-          <section className="lg:col-span-7 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+          <section className="lg:col-span-7 pc-panel overflow-hidden">
             <div className="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <h2 className="text-sm font-semibold truncate">{data.league.name}</h2>
               <button type="button" onClick={() => navigateTo('match.standings')} className="text-xs text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer whitespace-nowrap">
@@ -645,7 +651,7 @@ export function DashboardView() {
         )}
 
         {!hidden.has('calendar') && (
-          <section className="lg:col-span-5 p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl space-y-3">
+          <section className="lg:col-span-5 p-4 pc-panel space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-sm font-semibold">
                 <Calendar className="w-4 h-4 text-emerald-500" />

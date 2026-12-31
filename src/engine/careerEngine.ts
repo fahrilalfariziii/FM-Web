@@ -1601,7 +1601,7 @@ export function endOfSeasonRollover(state: CareerState, rng: SeededRng): void {
     date: state.currentDate,
     category: 'board',
     urgency: 'urgent',
-    title: `Musim ${state.season}/${state.season + 1} Dimulai — Pengingat Backup Save`,
+    title: `Musim ${state.season}/${state.season + 1} Dimulai · Pengingat Backup Save`,
     body: `Selamat datang di musim baru! Kami menyarankan Anda mengekspor file backup .json.gz melalui menu Mod & Pengaturan agar riwayat karier tetap aman.`,
     sender: 'Sistem Karier',
     read: false,

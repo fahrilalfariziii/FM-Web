@@ -161,7 +161,7 @@ export function WageManagementView() {
 
       {/* KPI Summary Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
-        <div className="p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl">
+        <div className="p-4 pc-panel">
           <div className="text-xs text-slate-500">Gaji Mingguan (Total)</div>
           <div className="font-mono text-lg sm:text-xl font-bold tabular-nums mt-1">
             {formatMoney(computed.totalWeekly, settings.currency)}
@@ -171,7 +171,7 @@ export function WageManagementView() {
           </div>
         </div>
 
-        <div className="p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl">
+        <div className="p-4 pc-panel">
           <div className="text-xs text-slate-500">Gaji Tahunan (52 mgg)</div>
           <div className="font-mono text-lg sm:text-xl font-bold tabular-nums mt-1">
             {formatMoney(computed.totalAnnual, settings.currency)}
@@ -181,7 +181,7 @@ export function WageManagementView() {
           </div>
         </div>
 
-        <div className="p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl">
+        <div className="p-4 pc-panel">
           <div className="text-xs text-slate-500">Anggaran Gaji Klub</div>
           <div className="font-mono text-lg sm:text-xl font-bold tabular-nums mt-1 text-emerald-600 dark:text-emerald-400">
             {formatMoney(club.wageBudget, settings.currency)}
@@ -191,7 +191,7 @@ export function WageManagementView() {
           </div>
         </div>
 
-        <div className="p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl">
+        <div className="p-4 pc-panel">
           <div className="text-xs text-slate-500">Sisa Anggaran Gaji</div>
           <div className={`font-mono text-lg sm:text-xl font-bold tabular-nums mt-1 ${computed.isOverBudget ? 'text-rose-500' : 'text-emerald-600 dark:text-emerald-400'}`}>
             {computed.remainingWeekly >= 0 ? '+' : ''}{formatMoney(computed.remainingWeekly, settings.currency)}
@@ -201,7 +201,7 @@ export function WageManagementView() {
           </div>
         </div>
 
-        <div className="p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl col-span-2 lg:col-span-1">
+        <div className="p-4 pc-panel col-span-2 lg:col-span-1">
           <div className="text-xs text-slate-500">Peringatan Kontrak</div>
           <div className={`font-mono text-lg sm:text-xl font-bold tabular-nums mt-1 ${criticalCount > 0 ? 'text-rose-500' : computed.alerts.length > 0 ? 'text-amber-500' : 'text-emerald-600 dark:text-emerald-400'}`}>
             {computed.alerts.length}
@@ -213,7 +213,7 @@ export function WageManagementView() {
       </div>
 
       {/* Budget Utilization Bar & Quick Rebalance */}
-      <div className="p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl space-y-3">
+      <div className="p-4 pc-panel space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="font-semibold flex items-center gap-2">
             <Wallet className="w-4 h-4 text-emerald-500" />
@@ -265,7 +265,7 @@ export function WageManagementView() {
       </div>
 
       {/* Contract Alerts Panel */}
-      <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+      <div className="pc-panel overflow-hidden">
         <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
           <h2 className="text-sm font-semibold">Peringatan Kontrak Aktif ({computed.alerts.length})</h2>
           {computed.alerts.length > 0 && (
@@ -322,7 +322,7 @@ export function WageManagementView() {
       </div>
 
       {/* Filters & Sorting Toolbar */}
-      <div className="p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl grid sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end text-xs">
+      <div className="p-4 pc-panel grid sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end text-xs">
         <label className="block space-y-1">
           <span className="text-slate-500">Cari Pemain</span>
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700">
@@ -341,7 +341,7 @@ export function WageManagementView() {
           <select
             value={posFilter}
             onChange={(e) => setPosFilter(e.target.value as typeof posFilter)}
-            className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]"
+            className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]"
           >
             <option value="ALL">Semua Posisi</option>
             <option value="GK">Kiper (GK)</option>
@@ -356,7 +356,7 @@ export function WageManagementView() {
           <select
             value={alertFilter}
             onChange={(e) => setAlertFilter(e.target.value as AlertFilter)}
-            className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]"
+            className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]"
           >
             <option value="ALL">Semua Pemain</option>
             <option value="ALERT">Perlu Perhatian</option>
@@ -373,7 +373,7 @@ export function WageManagementView() {
             aria-label="Urutkan daftar gaji"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as WageSortKey)}
-            className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]"
+            className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]"
           >
             <option value="wage_desc">Gaji Tertinggi</option>
             <option value="wage_asc">Gaji Terendah</option>
@@ -386,7 +386,7 @@ export function WageManagementView() {
       </div>
 
       {/* Player Wages Table (Desktop) & Cards (Mobile) */}
-      <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+      <div className="pc-panel overflow-hidden">
         <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <h2 className="text-sm font-semibold">Daftar Gaji & Kontrak Skuad ({filteredRows.length})</h2>
           <span className="text-[11px] text-slate-500">Gaji diproses otomatis setiap minggu</span>
@@ -558,7 +558,7 @@ export function WageManagementView() {
       </div>
 
       {/* Automated Payroll & Bonus Ledger */}
-      <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+      <div className="pc-panel overflow-hidden">
         <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <h2 className="text-sm font-semibold">Riwayat Pembayaran Gaji & Bonus Kontrak</h2>
           <button

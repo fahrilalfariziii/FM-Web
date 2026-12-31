@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Download, Upload, ShieldCheck } from 'lucide-react';
+import { Database, Download, Upload, ShieldCheck } from 'lucide-react';
 import { useGameStore } from '../store/useGameStore';
 import { OptionFileSchema } from '../engine/schemas';
 import { exportCareerToGzipBytes, importCareerFromGzipBytes, triggerDownloadBytes, triggerDownloadJson } from '../db/saveManager';
 import type { CurrencyCode, OptionFilePatch, VisualQuality } from '../engine/types';
+import { Dialog } from './Dialog';
 
 export function ModEditorView() {
   const {
@@ -20,6 +21,7 @@ export function ModEditorView() {
   } = useGameStore();
 
   const [tab, setTab] = useState<'mods' | 'editor' | 'save' | 'settings'>('mods');
+  const [dataOpen, setDataOpen] = useState(false);
 
   useEffect(() => {
     const map: Record<string, typeof tab> = {
@@ -115,7 +117,13 @@ export function ModEditorView() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-bold tracking-tight">Option File, Editor & Pengaturan</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="pc-title">Option File, Editor & Pengaturan</h1>
+          <button type="button" onClick={() => setDataOpen(true)} className="pc-btn">
+            <Database className="w-3.5 h-3.5" aria-hidden="true" />
+            Pusat Data
+          </button>
+        </div>
         <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-200/70 dark:bg-slate-800/70">
           {([
             ['mods', 'Option File & MOD'],
@@ -137,7 +145,7 @@ export function ModEditorView() {
                 navigateTo(routeMap[id]);
               }}
               className={`px-3 py-1.5 text-xs font-medium rounded-md cursor-pointer whitespace-nowrap ${
-                tab === id ? 'bg-white dark:bg-[#111720] text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
+                tab === id ? 'bg-white dark:bg-[var(--pc-surface)] text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
               }`}
             >
               {label}
@@ -148,7 +156,7 @@ export function ModEditorView() {
 
       {tab === 'mods' && (
         <div className="space-y-4">
-          <div className="p-5 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl space-y-3">
+          <div className="p-5 pc-panel space-y-3">
             <div className="flex items-start gap-3">
               <ShieldCheck className="w-5 h-5 text-emerald-500 shrink-0 mt-0.5" />
               <div className="space-y-1 text-xs">
@@ -171,7 +179,7 @@ export function ModEditorView() {
             </div>
           </div>
 
-          <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-200 dark:divide-slate-800">
+          <div className="pc-panel divide-y divide-slate-200 dark:divide-slate-800">
             <div className="px-4 py-3 text-sm font-semibold">Daftar Patch Terpasang ({career.optionFiles.length})</div>
             {career.optionFiles.length === 0 ? (
               <div className="p-6 text-xs text-slate-500">Belum ada patch komunitas diterapkan. Aplikasi berjalan dengan database Clean Core 2026.1.</div>
@@ -199,7 +207,7 @@ export function ModEditorView() {
       )}
 
       {tab === 'editor' && (
-        <div className="p-5 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+        <div className="p-5 pc-panel space-y-4">
           <div className="flex items-center gap-2">
             {(['club', 'player', 'league'] as const).map((k) => (
               <button
@@ -264,7 +272,7 @@ export function ModEditorView() {
                       setEditPlayerCa(found.currentAbility);
                     }
                   }}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]"
                 >
                   <option value="">-- Pilih pemain --</option>
                   {career.players.filter((p) => p.clubId === userClub.id).map((p) => (
@@ -312,7 +320,7 @@ export function ModEditorView() {
       )}
 
       {tab === 'save' && (
-        <div className="p-5 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+        <div className="p-5 pc-panel space-y-4">
           <div>
             <h2 className="text-sm font-semibold">Ekspor & Impor Backup Karier (.json.gz)</h2>
             <p className="text-xs text-slate-500 mt-1">
@@ -334,24 +342,24 @@ export function ModEditorView() {
       )}
 
       {tab === 'settings' && (
-        <div className="p-5 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl grid sm:grid-cols-2 gap-4 text-xs">
+        <div className="p-5 pc-panel grid sm:grid-cols-2 gap-4 text-xs">
           <label className="block space-y-1">
             <span className="text-slate-500">Tema Antarmuka</span>
-            <select value={settings.theme} onChange={(e) => updateSettings({ theme: e.target.value as 'dark' | 'light' })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]">
+            <select value={settings.theme} onChange={(e) => updateSettings({ theme: e.target.value as 'dark' | 'light' })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]">
               <option value="dark">Gelap (Dark Mode)</option>
               <option value="light">Terang (Light Mode)</option>
             </select>
           </label>
           <label className="block space-y-1">
             <span className="text-slate-500">Bahasa</span>
-            <select value={settings.language} onChange={(e) => updateSettings({ language: e.target.value as 'id' | 'en' })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]">
+            <select value={settings.language} onChange={(e) => updateSettings({ language: e.target.value as 'id' | 'en' })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]">
               <option value="id">Bahasa Indonesia</option>
               <option value="en">English</option>
             </select>
           </label>
           <label className="block space-y-1">
             <span className="text-slate-500">Mata Uang</span>
-            <select value={settings.currency} onChange={(e) => updateSettings({ currency: e.target.value as CurrencyCode })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]">
+            <select value={settings.currency} onChange={(e) => updateSettings({ currency: e.target.value as CurrencyCode })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]">
               <option value="EUR">EUR (€)</option>
               <option value="IDR">IDR (Rp)</option>
               <option value="GBP">GBP (£)</option>
@@ -360,7 +368,7 @@ export function ModEditorView() {
           </label>
           <label className="block space-y-1">
             <span className="text-slate-500">Kualitas Visual Match Engine</span>
-            <select value={settings.visualQuality} onChange={(e) => updateSettings({ visualQuality: e.target.value as VisualQuality })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]">
+            <select value={settings.visualQuality} onChange={(e) => updateSettings({ visualQuality: e.target.value as VisualQuality })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]">
               <option value="high">Tinggi (60 FPS)</option>
               <option value="medium">Sedang</option>
               <option value="low">Hemat Daya</option>
@@ -368,7 +376,7 @@ export function ModEditorView() {
           </label>
           <label className="block space-y-1">
             <span className="text-slate-500">Detail Simulasi Pertandingan</span>
-            <select value={settings.simDetail} onChange={(e) => updateSettings({ simDetail: e.target.value as 'full' | 'balanced' | 'fast' })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]">
+            <select value={settings.simDetail} onChange={(e) => updateSettings({ simDetail: e.target.value as 'full' | 'balanced' | 'fast' })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]">
               <option value="full">Penuh (1x, Full Match)</option>
               <option value="balanced">Seimbang (2x, Extended Highlights)</option>
               <option value="fast">Cepat (4x, Key Highlights)</option>
@@ -384,6 +392,62 @@ export function ModEditorView() {
           </label>
         </div>
       )}
+
+      <Dialog
+        open={dataOpen}
+        onClose={() => setDataOpen(false)}
+        title="Pusat Data & Cadangan"
+        description="Impor Save menimpa karier aktif saat ini. Ekspor aman dilakukan kapan saja."
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                handleExportSave();
+              }}
+              className="pc-btn"
+            >
+              Ekspor Save (.json.gz)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTab('save');
+                navigateTo('data.saves');
+                setDataOpen(false);
+              }}
+              className="pc-btn"
+            >
+              Buka Tab Backup
+            </button>
+            <button type="button" onClick={() => setDataOpen(false)} className="pc-btn pc-btn-primary">
+              Tutup
+            </button>
+          </>
+        }
+      >
+        <div className="grid grid-cols-2 gap-2 text-xs">
+          <div className="p-3 rounded-lg border border-[var(--pc-border)]">
+            <div className="text-slate-500">Nama Karier</div>
+            <div className="font-semibold truncate">{career.name}</div>
+          </div>
+          <div className="p-3 rounded-lg border border-[var(--pc-border)]">
+            <div className="text-slate-500">Musim / Pekan</div>
+            <div className="font-mono font-semibold tabular-nums">S{career.season} · W{career.currentWeek}</div>
+          </div>
+          <div className="p-3 rounded-lg border border-[var(--pc-border)]">
+            <div className="text-slate-500">Patch Terpasang</div>
+            <div className="font-mono font-semibold tabular-nums">{career.optionFiles.length}</div>
+          </div>
+          <div className="p-3 rounded-lg border border-[var(--pc-border)]">
+            <div className="text-slate-500">Skema Save</div>
+            <div className="font-mono font-semibold tabular-nums">v{career.schemaVersion}</div>
+          </div>
+        </div>
+        <p className="text-xs text-slate-500 leading-relaxed">
+          Semua data tersimpan lokal di IndexedDB. File Option File dan Save divalidasi dengan skema Zod sebelum diterapkan.
+        </p>
+      </Dialog>
     </div>
   );
 }

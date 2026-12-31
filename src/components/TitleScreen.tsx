@@ -3,6 +3,7 @@ import { FolderOpen, Moon, Plus, Sun, Trash2, Upload, Edit3, Check, X } from 'lu
 import { useGameStore } from '../store/useGameStore';
 import { importCareerFromGzipBytes } from '../db/saveManager';
 import { formatDate } from '../utils/format';
+import { BrandMark } from './BrandMark';
 
 export function TitleScreen() {
   const {
@@ -37,16 +38,11 @@ export function TitleScreen() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f4f6f8] dark:bg-[#0b0f14] text-slate-900 dark:text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-[var(--pc-canvas)] text-slate-900 dark:text-slate-100 flex flex-col">
       {/* Clean top bar */}
       <header className="w-full px-6 py-4 flex items-center justify-between border-b border-slate-200 dark:border-slate-800/80">
         <div className="flex items-center gap-3 whitespace-nowrap shrink-0">
-          <svg width="28" height="28" viewBox="0 0 36 36" aria-hidden="true">
-            <rect width="36" height="36" rx="8" fill="#059669" />
-            <circle cx="18" cy="18" r="9" fill="none" stroke="#ffffff" strokeWidth="2.2" />
-            <line x1="18" y1="6" x2="18" y2="30" stroke="#ffffff" strokeWidth="2" />
-            <circle cx="18" cy="18" r="2.2" fill="#ffffff" />
-          </svg>
+          <BrandMark size={30} />
           <span className="font-[var(--font-display)] text-2xl font-bold tracking-tight">PitchCommand</span>
         </div>
 
@@ -148,7 +144,7 @@ export function TitleScreen() {
         </section>
 
         {/* Career Slots Panel */}
-        <section className="lg:col-span-5 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+        <section className="lg:col-span-5 pc-panel overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
             <h2 className="text-sm font-semibold">Slot Karier Tersimpan</h2>
             <span className="text-xs font-mono text-slate-500 tabular-nums">{slots.length}/5</span>

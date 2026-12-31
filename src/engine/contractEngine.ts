@@ -235,7 +235,7 @@ export function getPlayerContractAlerts(
       type: 'expiring_soon',
       severity: 'warning',
       title: 'Kontrak hampir habis',
-      detail: `Sisa ${formatRemainingContract(currentDate, player.contract.endDate)} — pertimbangkan perpanjangan lebih awal.`,
+      detail: `Sisa ${formatRemainingContract(currentDate, player.contract.endDate)} · pertimbangkan perpanjangan lebih awal.`,
       daysLeft,
     });
   }

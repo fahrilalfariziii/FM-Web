@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowUpDown, Scale, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { ArrowUpDown, Scale, CheckCircle2, AlertTriangle, ClipboardCheck } from 'lucide-react';
 import { useGameStore } from '../store/useGameStore';
 import { checkSquadRegistration } from '../engine/competitionEngine';
 import { formatMoney, overallFromCa, positionToGroup, ratingTone } from '../utils/format';
 import { formatRemainingContract, remainingContractDays } from '../engine/contractEngine';
 import type { Player, PositionGroup } from '../engine/types';
 import { EntityPhoto } from './EntityPhoto';
+import { Dialog } from './Dialog';
 
 type SortKey = 'shirtNumber' | 'name' | 'age' | 'ca' | 'fitness' | 'morale' | 'marketValue' | 'wage';
 
@@ -35,6 +36,7 @@ export function SquadView() {
   const [expiringOnly, setExpiringOnly] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>('ca');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+  const [regOpen, setRegOpen] = useState(false);
 
   const data = useMemo(() => {
     if (!career) return null;
@@ -99,7 +101,13 @@ export function SquadView() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold tracking-tight">Manajemen Skuad</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="pc-title">Manajemen Skuad</h1>
+            <button type="button" onClick={() => setRegOpen(true)} className="pc-btn">
+              <ClipboardCheck className="w-3.5 h-3.5" aria-hidden="true" />
+              Cek Registrasi
+            </button>
+          </div>
           <div className="text-xs text-slate-500 mt-0.5">
             {data.squad.length} tim utama · {data.youth.length} akademi · Kapten: {data.squad.find((p) => p.id === data.club.captainId)?.name ?? '-'}
           </div>
@@ -123,7 +131,7 @@ export function SquadView() {
               }}
               className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                 tab === id
-                  ? 'bg-white dark:bg-[#111720] text-slate-900 dark:text-white shadow-sm'
+                  ? 'bg-white dark:bg-[var(--pc-surface)] text-slate-900 dark:text-white shadow-sm'
                   : 'text-slate-600 dark:text-slate-400'
               }`}
             >
@@ -144,7 +152,7 @@ export function SquadView() {
                 key={p.id}
                 type="button"
                 onClick={() => setSelectedPlayerId(p.id)}
-                className="p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 hover:border-emerald-500/60 rounded-xl text-left transition-colors cursor-pointer space-y-2.5"
+                className="p-4 bg-white dark:bg-[var(--pc-surface)] border border-slate-200 dark:border-slate-800 hover:border-emerald-500/60 rounded-xl text-left transition-colors cursor-pointer space-y-2.5"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
@@ -176,7 +184,7 @@ export function SquadView() {
 
       {/* Player Comparison Strip */}
       {compared.length === 2 && (
-        <div className="p-4 bg-white dark:bg-[#111720] border border-emerald-500/40 rounded-xl space-y-3">
+        <div className="p-4 bg-white dark:bg-[var(--pc-surface)] border border-emerald-500/40 rounded-xl space-y-3">
           <div className="flex items-center justify-between">
             <div className="text-sm font-semibold flex items-center gap-2">
               <Scale className="w-4 h-4 text-emerald-500" />
@@ -212,7 +220,7 @@ export function SquadView() {
       {tab === 'list' && (
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-1 p-1 rounded-lg bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800">
+            <div className="flex items-center gap-1 p-1 rounded-lg bg-white dark:bg-[var(--pc-surface)] border border-slate-200 dark:border-slate-800">
               {(['ALL', 'GK', 'DEF', 'MID', 'FWD'] as const).map((g) => (
                 <button
                   key={g}
@@ -241,7 +249,7 @@ export function SquadView() {
             </div>
           </div>
 
-          <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+          <div className="pc-panel overflow-hidden">
             {/* Desktop Table */}
             <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-xs">
@@ -354,7 +362,7 @@ export function SquadView() {
               .filter((p) => positionToGroup(p.primaryPosition) === group)
               .sort((a, b) => b.currentAbility - a.currentAbility);
             return (
-              <div key={group} className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3">
+              <div key={group} className="pc-panel p-4 space-y-3">
                 <div className="text-sm font-semibold border-b border-slate-200 dark:border-slate-800 pb-2 flex justify-between">
                   <span>{group === 'GK' ? 'Penjaga Gawang' : group === 'DEF' ? 'Bertahan' : group === 'MID' ? 'Gelandang' : 'Penyerang'}</span>
                   <span className="font-mono text-xs text-slate-500">{list.length}</span>
@@ -383,7 +391,7 @@ export function SquadView() {
           {(['senior', 'core', 'international', 'youth'] as const).map((grp) => {
             const members = data.squad.filter((p) => p.socialGroup === grp).sort((a, b) => b.attributes.leadership - a.attributes.leadership);
             return (
-              <div key={grp} className="p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl space-y-2.5">
+              <div key={grp} className="p-4 pc-panel space-y-2.5">
                 <div className="text-sm font-semibold capitalize">Grup Sosial: {grp}</div>
                 <div className="divide-y divide-slate-100 dark:divide-slate-800/60 text-xs">
                   {members.map((p) => (
@@ -412,7 +420,7 @@ export function SquadView() {
             </div>
           </div>
 
-          <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-100 dark:divide-slate-800/70">
+          <div className="pc-panel divide-y divide-slate-100 dark:divide-slate-800/70">
             {data.squad.map((p) => (
               <div key={p.id} className="px-4 py-2.5 flex items-center justify-between text-xs">
                 <div>
@@ -433,6 +441,72 @@ export function SquadView() {
           </div>
         </div>
       )}
+
+      <Dialog
+        open={regOpen}
+        onClose={() => setRegOpen(false)}
+        title="Pemeriksaan Registrasi Skuad"
+        description={`${data.league.name} · Musim ${career.season}/${career.season + 1}`}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                setTab('registration');
+                setRegOpen(false);
+              }}
+              className="pc-btn"
+            >
+              Buka Tab Registrasi
+            </button>
+            <button type="button" onClick={() => setRegOpen(false)} className="pc-btn pc-btn-primary">
+              Tutup
+            </button>
+          </>
+        }
+      >
+        <div
+          className={`p-3 rounded-lg border text-xs flex items-start gap-2.5 ${
+            data.reg.valid ? 'border-emerald-500/40 bg-emerald-500/8' : 'border-amber-500/40 bg-amber-500/8'
+          }`}
+        >
+          {data.reg.valid ? (
+            <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" aria-hidden="true" />
+          ) : (
+            <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" aria-hidden="true" />
+          )}
+          <span className="font-medium">
+            {data.reg.valid
+              ? 'Skuad memenuhi regulasi kompetisi.'
+              : `${data.reg.issues.length} pelanggaran registrasi perlu diperbaiki.`}
+          </span>
+        </div>
+        <div className="grid grid-cols-2 gap-2 text-xs">
+          <div className="p-3 rounded-lg border border-[var(--pc-border)]">
+            <div className="text-slate-500">Terdaftar</div>
+            <div className="font-mono font-semibold tabular-nums">{data.reg.registeredCount}/25</div>
+          </div>
+          <div className="p-3 rounded-lg border border-[var(--pc-border)]">
+            <div className="text-slate-500">Pemain Asing</div>
+            <div className="font-mono font-semibold tabular-nums">{data.reg.foreignCount}/{data.league.rules.maxForeignPlayers}</div>
+          </div>
+          <div className="p-3 rounded-lg border border-[var(--pc-border)]">
+            <div className="text-slate-500">Homegrown</div>
+            <div className="font-mono font-semibold tabular-nums">{data.reg.homegrownCount}/{data.league.rules.minHomegrown}</div>
+          </div>
+          <div className="p-3 rounded-lg border border-[var(--pc-border)]">
+            <div className="text-slate-500">Slot U-21</div>
+            <div className="font-mono font-semibold tabular-nums">{data.reg.u21Count}/{data.league.rules.u21SlotsRequired}</div>
+          </div>
+        </div>
+        {data.reg.issues.length > 0 && (
+          <ul className="space-y-1 text-xs text-amber-600 dark:text-amber-300 list-disc pl-4">
+            {data.reg.issues.map((issue, idx) => (
+              <li key={idx}>{issue}</li>
+            ))}
+          </ul>
+        )}
+      </Dialog>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Copy, Download, Sparkles, Upload } from 'lucide-react';
+import { Copy, Download, UserCheck, Upload } from 'lucide-react';
 import { useGameStore } from '../store/useGameStore';
 import {
   buildSlotsFromFormation,
@@ -14,6 +14,7 @@ import { triggerDownloadJson } from '../db/saveManager';
 import { overallFromCa } from '../utils/format';
 import type { Duty, FormationId, Mentality, PlayerRole, TacticalStyle, TacticPreset } from '../engine/types';
 import { EntityPhoto } from './EntityPhoto';
+import { Dialog } from './Dialog';
 
 export function TacticsView() {
   const { career, updateTactic, setActiveTactic, addTacticPreset, showToast } = useGameStore();
@@ -22,6 +23,7 @@ export function TacticsView() {
   const [draggingSlotIdx, setDraggingSlotIdx] = useState<number | null>(null);
   const [swapTargetIdx, setSwapTargetIdx] = useState<number | null>(null);
   const [panelTab, setPanelTab] = useState<'team' | 'player' | 'setpieces' | 'analysis'>('team');
+  const [briefOpen, setBriefOpen] = useState(false);
   const [draftTactic, setDraftTactic] = useState<TacticPreset | null>(null);
   const pitchRef = useRef<HTMLDivElement>(null);
   const pointerDragRef = useRef<{
@@ -163,6 +165,13 @@ export function TacticsView() {
 
   const starters = activeTactic.slots.slice(0, 11);
   const bench = activeTactic.slots.slice(11);
+  const starterPlayers = starters
+    .map((s) => (s.playerId ? playerMap.get(s.playerId) : undefined))
+    .filter((p): p is NonNullable<typeof p> => Boolean(p));
+  const startersFilled = starterPlayers.length;
+  const avgStarterOvr = startersFilled > 0
+    ? Math.round(starterPlayers.reduce((sum, p) => sum + overallFromCa(p.currentAbility), 0) / startersFilled)
+    : 0;
   const assignedIds = new Set(activeTactic.slots.map((s) => s.playerId).filter(Boolean));
   const reserves = squad.filter((p) => !assignedIds.has(p.id) && !p.isYouth);
 
@@ -171,7 +180,13 @@ export function TacticsView() {
       {/* Header Controls */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold tracking-tight">Taktik & Strategi</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="pc-title">Taktik & Strategi</h1>
+            <button type="button" onClick={() => setBriefOpen(true)} className="pc-btn">
+              <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
+              Kesiapan Taktik
+            </button>
+          </div>
           <div className="text-xs text-slate-500 mt-0.5">
             Familiaritas taktik: <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">{activeTactic.familiarity}%</span> · Preset {activeTactic.name} · {activeTactic.formation}
           </div>
@@ -182,14 +197,14 @@ export function TacticsView() {
             aria-label="Pilih preset taktik"
             value={activeTactic.id}
             onChange={(e) => setActiveTactic(e.target.value)}
-            className="px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]"
+            className="px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]"
           >
             {career.tactics.map((t) => (
               <option key={t.id} value={t.id}>{t.name} ({t.formation})</option>
             ))}
           </select>
           <button type="button" onClick={handleAutoPick} className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white inline-flex items-center gap-1 cursor-pointer">
-            <Sparkles className="w-3.5 h-3.5" />
+            <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
             Auto-Pick XI
           </button>
           {tacticDirty && (
@@ -230,7 +245,7 @@ export function TacticsView() {
                   type="button"
                   onClick={() => setPhaseView(id)}
                   className={`px-3 py-1 text-xs font-medium rounded-md cursor-pointer ${
-                    phaseView === id ? 'bg-white dark:bg-[#111720] shadow-sm text-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-400'
+                    phaseView === id ? 'bg-white dark:bg-[var(--pc-surface)] shadow-sm text-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-400'
                   }`}
                 >
                   {label}
@@ -242,7 +257,7 @@ export function TacticsView() {
               aria-label="Pilih formasi"
               value={activeTactic.formation}
               onChange={(e) => handleFormationChange(e.target.value as Exclude<FormationId, 'custom'>)}
-              className="px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]"
+              className="px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]"
             >
               {Object.keys(FORMATION_TEMPLATES).map((f) => (
                 <option key={f} value={f}>Formasi {f}</option>
@@ -483,7 +498,7 @@ export function TacticsView() {
           </div>
 
           {/* Bench & Reserves Swap Strip */}
-          <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3">
+          <div className="pc-panel p-4 space-y-3">
             <div className="text-xs font-semibold text-slate-500">
               Pemain Cadangan (klik atau seret ke slot lapangan untuk menukar)
             </div>
@@ -531,7 +546,7 @@ export function TacticsView() {
         </div>
 
         {/* Right Controls Panel */}
-        <div className="lg:col-span-5 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+        <div className="lg:col-span-5 pc-panel overflow-hidden">
           <div className="p-2 border-b border-slate-200 dark:border-slate-800 grid grid-cols-4 gap-1">
             {([
               ['team', 'Tim'],
@@ -564,7 +579,7 @@ export function TacticsView() {
                         const style = e.target.value as TacticalStyle;
                         setDraftTactic({ ...activeTactic, instructions: createStyleInstructions(style) });
                       }}
-                      className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]"
+                      className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]"
                     >
                       <option value="gegenpress">Gegenpress</option>
                       <option value="possession">Possession</option>
@@ -584,7 +599,7 @@ export function TacticsView() {
                           instructions: { ...activeTactic.instructions, mentality: e.target.value as Mentality },
                         })
                       }
-                      className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]"
+                      className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]"
                     >
                       <option value="very_defensive">Sangat Defensif</option>
                       <option value="defensive">Defensif</option>
@@ -678,7 +693,7 @@ export function TacticsView() {
                         );
                         setDraftTactic({ ...activeTactic, slots: nextSlots });
                       }}
-                      className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]"
+                      className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]"
                     >
                       {Object.entries(ROLE_LABELS).map(([k, v]) => (
                         <option key={k} value={k}>{v.label}</option>
@@ -695,7 +710,7 @@ export function TacticsView() {
                         );
                         setDraftTactic({ ...activeTactic, slots: nextSlots });
                       }}
-                      className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]"
+                      className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]"
                     >
                       <option value="defend">Defend</option>
                       <option value="support">Support</option>
@@ -717,7 +732,7 @@ export function TacticsView() {
                         );
                         setDraftTactic({ ...activeTactic, slots: nextSlots });
                       }}
-                      className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]"
+                      className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]"
                     >
                       <option value="safe">Aman</option>
                       <option value="standard">Standar</option>
@@ -736,7 +751,7 @@ export function TacticsView() {
                         );
                         setDraftTactic({ ...activeTactic, slots: nextSlots });
                       }}
-                      className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]"
+                      className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]"
                     >
                       <option value="less">Kurangi</option>
                       <option value="standard">Standar</option>
@@ -781,7 +796,7 @@ export function TacticsView() {
                           setPieces: { ...activeTactic.setPieces, [key]: e.target.value || null },
                         })
                       }
-                      className="w-full px-2.5 py-2 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]"
+                      className="w-full px-2.5 py-2 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]"
                     >
                       {squad.map((p) => (
                         <option key={p.id} value={p.id}>{p.name} ({p.primaryPosition} · SP {p.attributes.setPieces})</option>
@@ -815,6 +830,56 @@ export function TacticsView() {
           </div>
         </div>
       </div>
+
+      <Dialog
+        open={briefOpen}
+        onClose={() => setBriefOpen(false)}
+        title="Kesiapan Taktik & Starting XI"
+        description={`${activeTactic.name} (${activeTactic.formation})`}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                handleAutoPick();
+                setBriefOpen(false);
+              }}
+              className="pc-btn"
+            >
+              Auto-Pick XI
+            </button>
+            <button type="button" onClick={() => setBriefOpen(false)} className="pc-btn pc-btn-primary">
+              Tutup
+            </button>
+          </>
+        }
+      >
+        <div className="grid grid-cols-3 gap-2 text-xs">
+          <div className="p-3 rounded-lg border border-[var(--pc-border)]">
+            <div className="text-slate-500">Familiaritas</div>
+            <div className="font-mono font-semibold tabular-nums">{activeTactic.familiarity}%</div>
+          </div>
+          <div className="p-3 rounded-lg border border-[var(--pc-border)]">
+            <div className="text-slate-500">Starter Terisi</div>
+            <div className="font-mono font-semibold tabular-nums">{startersFilled}/11</div>
+          </div>
+          <div className="p-3 rounded-lg border border-[var(--pc-border)]">
+            <div className="text-slate-500">Rata-rata OVR</div>
+            <div className="font-mono font-semibold tabular-nums">{startersFilled > 0 ? avgStarterOvr : '-'}</div>
+          </div>
+        </div>
+        {advice.length > 0 ? (
+          <ul className="space-y-1.5 text-xs list-disc pl-4">
+            {advice.map((tip, i) => (
+              <li key={i}>{tip}</li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-xs text-emerald-600 dark:text-emerald-400">
+            Tidak ada catatan kritis dari asisten manajer. Starting XI siap dipakai.
+          </p>
+        )}
+      </Dialog>
     </div>
   );
 }

@@ -108,7 +108,7 @@ export function PlayerProfileModal() {
 
   return (
     <div className="pc-modal-backdrop fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={`Profil ${player.name}`}>
-      <div className="pc-modal-panel w-full max-w-4xl max-h-[88vh] bg-white dark:bg-[#121820] border border-slate-200 dark:border-slate-700 rounded-lg flex flex-col overflow-hidden shadow-2xl">
+      <div className="pc-modal-panel w-full max-w-4xl max-h-[88vh] bg-white dark:bg-[var(--pc-surface)] border border-slate-200 dark:border-slate-700 rounded-lg flex flex-col overflow-hidden shadow-2xl">
         {/* Header */}
         <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-4">
           <div className="flex items-start gap-3 min-w-0">
@@ -439,7 +439,7 @@ export function PlayerProfileModal() {
                       <select
                         value={player.trainingRoleTarget ?? ''}
                         onChange={(e) => updatePlayerTrainingRoleTarget(player.id, e.target.value ? e.target.value as Player['trainingRoleTarget'] : undefined)}
-                        className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]"
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]"
                       >
                         <option value="">Tidak ada target</option>
                         <option value="CD">Center Back</option>
@@ -460,7 +460,7 @@ export function PlayerProfileModal() {
                       <select
                         value={renewYears}
                         onChange={(e) => setRenewYears(Number(e.target.value))}
-                        className="w-full px-3 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]"
+                        className="w-full px-3 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]"
                       >
                         {[1, 2, 3, 4, 5].map((y) => <option key={y} value={y}>{y} tahun</option>)}
                       </select>
@@ -544,7 +544,7 @@ export function PlayerProfileModal() {
                     <select
                       value={player.trainingFocus}
                       onChange={(e) => updatePlayerTrainingFocus(player.id, e.target.value as Player['trainingFocus'])}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]"
                     >
                       <option value="balanced">Seimbang</option>
                       <option value="attacking">Penyerangan</option>
@@ -561,7 +561,7 @@ export function PlayerProfileModal() {
                     <select
                       value={player.mentorId ?? ''}
                       onChange={(e) => updatePlayerMentor(player.id, e.target.value || null)}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]"
                     >
                       <option value="">Tidak ada mentor</option>
                       {mentors.map((m) => (

@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Search, Star, Send } from 'lucide-react';
+import { Search, Star, Send, ClipboardList } from 'lucide-react';
 import { useGameStore } from '../store/useGameStore';
 import { formatDate, formatMoney, formatScoutedCa, overallFromCa, positionToGroup } from '../utils/format';
 import type { Player, PositionGroup, TransferType } from '../engine/types';
 import { ClubBadge } from './ClubBadge';
 import { ConfirmDialog } from './ConfirmDialog';
+import { Dialog } from './Dialog';
 
 export function TransfersScoutingView() {
   const {
@@ -22,6 +23,7 @@ export function TransfersScoutingView() {
   } = useGameStore();
 
   const [tab, setTab] = useState<'search' | 'shortlist' | 'negotiations' | 'scouting' | 'history'>('search');
+  const [summaryOpen, setSummaryOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [posFilter, setPosFilter] = useState<'ALL' | PositionGroup>('ALL');
   const [maxPrice, setMaxPrice] = useState<number>(100_000_000);
@@ -192,7 +194,13 @@ export function TransfersScoutingView() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold tracking-tight">Transfer & Scouting Center</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="pc-title">Transfer & Scouting Center</h1>
+            <button type="button" onClick={() => setSummaryOpen(true)} className="pc-btn">
+              <ClipboardList className="w-3.5 h-3.5" aria-hidden="true" />
+              Ringkasan Bursa
+            </button>
+          </div>
           <div className="text-xs text-slate-500 mt-0.5">
             Anggaran Transfer: <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">{formatMoney(userClub.transferBudget, settings.currency)}</span> · Jendela Transfer:{' '}
             <span className={isWindowOpen ? 'text-emerald-600 dark:text-emerald-400 font-medium' : 'text-amber-500'}>
@@ -224,7 +232,7 @@ export function TransfersScoutingView() {
                 if (id !== 'shortlist') navigateTo(routeMap[id]);
               }}
               className={`px-3 py-1.5 text-xs font-medium rounded-md cursor-pointer whitespace-nowrap ${
-                tab === id ? 'bg-white dark:bg-[#111720] text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
+                tab === id ? 'bg-white dark:bg-[var(--pc-surface)] text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
               }`}
             >
               {label}
@@ -249,7 +257,7 @@ export function TransfersScoutingView() {
                 className={`pc-press px-3 py-1.5 text-xs font-medium rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
                   marketFilter === key
                     ? 'bg-emerald-600 text-white border-emerald-600'
-                    : 'bg-white dark:bg-[#121820] border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-600'
+                    : 'bg-white dark:bg-[var(--pc-surface)] border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-600'
                 }`}
               >
                 {label}
@@ -257,7 +265,7 @@ export function TransfersScoutingView() {
             ))}
           </div>
 
-          <div className="p-4 bg-white dark:bg-[#121820] border border-slate-200 dark:border-slate-800 rounded-lg grid sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+          <div className="p-4 bg-white dark:bg-[var(--pc-surface)] border border-slate-200 dark:border-slate-800 rounded-lg grid sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
             <label className="block space-y-1 lg:col-span-2">
               <span className="text-xs text-slate-500">Nama atau Kebangsaan</span>
               <div className="flex items-center gap-2 px-3 py-1.5 rounded-md border border-slate-300 dark:border-slate-700">
@@ -275,7 +283,7 @@ export function TransfersScoutingView() {
               <select
                 value={posFilter}
                 onChange={(e) => { setPosFilter(e.target.value as typeof posFilter); setPage(0); }}
-                className="w-full px-3 py-2 text-xs rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#121820]"
+                className="w-full px-3 py-2 text-xs rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]"
               >
                 <option value="ALL">Semua Posisi</option>
                 <option value="GK">GK</option>
@@ -289,7 +297,7 @@ export function TransfersScoutingView() {
               <select
                 value={maxPrice}
                 onChange={(e) => { setMaxPrice(Number(e.target.value)); setPage(0); }}
-                className="w-full px-3 py-2 text-xs rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#121820]"
+                className="w-full px-3 py-2 text-xs rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]"
               >
                 <option value={100_000_000}>Semua Harga</option>
                 <option value={500_000}>≤ €500K</option>
@@ -300,7 +308,7 @@ export function TransfersScoutingView() {
             </label>
           </div>
 
-          <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+          <div className="pc-panel overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
@@ -387,7 +395,7 @@ export function TransfersScoutingView() {
       )}
 
       {tab === 'shortlist' && (
-        <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-200 dark:divide-slate-800">
+        <div className="pc-panel divide-y divide-slate-200 dark:divide-slate-800">
           {career.shortlistIds.length === 0 ? (
             <div className="p-8 text-center text-sm text-slate-500">Shortlist masih kosong. Simpan pemain dari hasil pencarian.</div>
           ) : (
@@ -416,12 +424,12 @@ export function TransfersScoutingView() {
       {tab === 'negotiations' && (
         <div className="space-y-3">
           {career.transfers.length === 0 ? (
-            <div className="p-8 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl text-center text-sm text-slate-500">
+            <div className="p-8 pc-panel text-center text-sm text-slate-500">
               Belum ada negosiasi aktif. Ajukan tawaran pada pemain incaran.
             </div>
           ) : (
             career.transfers.map((tr) => (
-              <div key={tr.id} className="p-4 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl space-y-3">
+              <div key={tr.id} className="p-4 pc-panel space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div className="text-sm font-semibold flex flex-wrap items-center gap-1.5">
@@ -501,12 +509,12 @@ export function TransfersScoutingView() {
 
       {tab === 'scouting' && (
         <div className="grid lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-5 p-5 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+          <div className="lg:col-span-5 p-5 pc-panel space-y-4">
             <h2 className="text-sm font-semibold">Kirim Penugasan Scout</h2>
             <div className="space-y-3 text-xs">
               <label className="block space-y-1">
                 <span className="text-slate-500">Scout</span>
-                <select value={selectedScoutId || clubScouts[0]?.id || ''} onChange={(e) => setSelectedScoutId(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]">
+                <select value={selectedScoutId || clubScouts[0]?.id || ''} onChange={(e) => setSelectedScoutId(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]">
                   {clubScouts.map((s) => (
                     <option key={s.id} value={s.id}>{s.name} (Judging {s.judging})</option>
                   ))}
@@ -514,7 +522,7 @@ export function TransfersScoutingView() {
               </label>
               <label className="block space-y-1">
                 <span className="text-slate-500">Negara / Wilayah</span>
-                <select value={scoutRegion} onChange={(e) => setScoutRegion(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]">
+                <select value={scoutRegion} onChange={(e) => setScoutRegion(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]">
                   <option value="ALL">Semua Negara</option>
                   {['Nusantara', 'Albion', 'Iberia', 'Valoria', 'Sakura', 'Solaria', 'Nordica'].map((c) => <option key={c} value={c}>{c}</option>)}
                 </select>
@@ -522,7 +530,7 @@ export function TransfersScoutingView() {
               <div className="grid grid-cols-3 gap-2">
                 <label className="block space-y-1">
                   <span className="text-slate-500">Posisi</span>
-                  <select value={scoutPos} onChange={(e) => setScoutPos(e.target.value as typeof scoutPos)} className="w-full px-2 py-2 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]">
+                  <select value={scoutPos} onChange={(e) => setScoutPos(e.target.value as typeof scoutPos)} className="w-full px-2 py-2 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]">
                     <option value="ALL">Semua</option>
                     <option value="GK">GK</option>
                     <option value="DEF">DEF</option>
@@ -564,7 +572,7 @@ export function TransfersScoutingView() {
             </div>
           </div>
 
-          <div className="lg:col-span-7 bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+          <div className="lg:col-span-7 pc-panel overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 text-sm font-semibold">
               Laporan Pemandu Bakat ({career.scoutReports.length})
             </div>
@@ -593,7 +601,7 @@ export function TransfersScoutingView() {
       )}
 
       {tab === 'history' && (
-        <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+        <div className="pc-panel overflow-hidden">
           {career.transferHistory.length === 0 ? (
             <div className="p-8 text-center text-sm text-slate-500">Belum ada riwayat transfer selesai.</div>
           ) : (
@@ -634,7 +642,7 @@ export function TransfersScoutingView() {
       {/* Bid Modal */}
       {bidPlayer && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-          <div className="w-full max-w-md bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-700 rounded-xl p-5 space-y-4">
+          <div className="w-full max-w-md bg-white dark:bg-[var(--pc-surface)] border border-slate-200 dark:border-slate-700 rounded-xl p-5 space-y-4">
             <div>
               <h3 className="text-base font-bold">Ajukan Tawaran: {bidPlayer.name}</h3>
               <p className="text-xs text-slate-500">Nilai pasar {formatMoney(bidPlayer.marketValue, settings.currency)} · Permintaan {formatMoney(bidPlayer.askingPrice, settings.currency)}</p>
@@ -642,7 +650,7 @@ export function TransfersScoutingView() {
             <div className="space-y-3 text-xs">
               <label className="block space-y-1">
                 <span className="text-slate-500">Jenis Transfer</span>
-                <select value={bidType} onChange={(e) => setBidType(e.target.value as TransferType)} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]">
+                <select value={bidType} onChange={(e) => setBidType(e.target.value as TransferType)} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]">
                   {bidPlayer.clubId ? (
                     <>
                       <option value="permanent">Transfer Permanen</option>
@@ -668,7 +676,7 @@ export function TransfersScoutingView() {
                   <select
                     value={exchangePlayerId}
                     onChange={(e) => setExchangePlayerId(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]"
                   >
                     <option value="">Pilih pemain</option>
                     {career.players
@@ -710,7 +718,7 @@ export function TransfersScoutingView() {
               </label>
               <label className="block space-y-1">
                 <span className="text-slate-500">Janji Peran Skuad</span>
-                <select value={bidRole} onChange={(e) => setBidRole(e.target.value as Player['squadRole'])} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]">
+                <select value={bidRole} onChange={(e) => setBidRole(e.target.value as Player['squadRole'])} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]">
                   <option value="star">Pemain Bintang</option>
                   <option value="important">Pemain Penting</option>
                   <option value="regular">Starter Reguler</option>
@@ -725,6 +733,56 @@ export function TransfersScoutingView() {
           </div>
         </div>
       )}
+
+      <Dialog
+        open={summaryOpen}
+        onClose={() => setSummaryOpen(false)}
+        title="Ringkasan Bursa Transfer"
+        description={`Jendela transfer saat ini ${isWindowOpen ? 'terbuka' : 'tertutup'}.`}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                setTab('negotiations');
+                navigateTo('transfer.negotiations');
+                setSummaryOpen(false);
+              }}
+              className="pc-btn"
+            >
+              Buka Negosiasi
+            </button>
+            <button type="button" onClick={() => setSummaryOpen(false)} className="pc-btn pc-btn-primary">
+              Tutup
+            </button>
+          </>
+        }
+      >
+        <div className="grid grid-cols-2 gap-2 text-xs">
+          <div className="p-3 rounded-lg border border-[var(--pc-border)]">
+            <div className="text-slate-500">Anggaran Transfer</div>
+            <div className="font-mono font-semibold tabular-nums">{formatMoney(userClub.transferBudget, settings.currency)}</div>
+          </div>
+          <div className="p-3 rounded-lg border border-[var(--pc-border)]">
+            <div className="text-slate-500">Anggaran Gaji</div>
+            <div className="font-mono font-semibold tabular-nums">{formatMoney(userClub.wageBudget, settings.currency)}/mgg</div>
+          </div>
+          <div className="p-3 rounded-lg border border-[var(--pc-border)]">
+            <div className="text-slate-500">Shortlist</div>
+            <div className="font-mono font-semibold tabular-nums">{career.shortlistIds.length} pemain</div>
+          </div>
+          <div className="p-3 rounded-lg border border-[var(--pc-border)]">
+            <div className="text-slate-500">Negosiasi Aktif</div>
+            <div className="font-mono font-semibold tabular-nums">
+              {career.transfers.filter((t) => !['completed', 'rejected', 'withdrawn'].includes(t.status)).length} tawaran
+            </div>
+          </div>
+          <div className="p-3 rounded-lg border border-[var(--pc-border)] col-span-2">
+            <div className="text-slate-500">Penugasan Scouting</div>
+            <div className="font-mono font-semibold tabular-nums">{career.scoutingAssignments.length} aktif</div>
+          </div>
+        </div>
+      </Dialog>
 
       <ConfirmDialog
         open={Boolean(confirmState)}

@@ -163,6 +163,20 @@ export function finalizeTransfer(state: CareerState, offer: TransferOffer): bool
   if (beforeReg.homegrownCount >= toLeague.rules.minHomegrown && afterReg.homegrownCount < toLeague.rules.minHomegrown) return false;
   if (beforeReg.u21Count >= toLeague.rules.u21SlotsRequired && afterReg.u21Count < toLeague.rules.u21SlotsRequired) return false;
 
+  const snapshot = {
+    player: structuredClone(player),
+    exchangePlayer: exchangePlayer ? structuredClone(exchangePlayer) : null,
+    toClub: structuredClone(toClub),
+    fromClub: fromClub ? structuredClone(fromClub) : null,
+    offerStatus: offer.status,
+    offerUpdatedDate: offer.updatedDate,
+    financeLedger: state.financeLedger.slice(),
+    transferHistory: state.transferHistory.slice(),
+    news: state.news.slice(),
+    activityLog: state.activityLog.slice(),
+  };
+
+  try {
   // Record history entry on previous club
   if (fromClub) {
     player.careerHistory.push({
@@ -275,6 +289,19 @@ export function finalizeTransfer(state: CareerState, offer: TransferOffer): bool
   });
 
   return true;
+  } catch {
+    Object.assign(player, snapshot.player);
+    if (exchangePlayer && snapshot.exchangePlayer) Object.assign(exchangePlayer, snapshot.exchangePlayer);
+    Object.assign(toClub, snapshot.toClub);
+    if (fromClub && snapshot.fromClub) Object.assign(fromClub, snapshot.fromClub);
+    offer.status = snapshot.offerStatus;
+    offer.updatedDate = snapshot.offerUpdatedDate;
+    state.financeLedger = snapshot.financeLedger;
+    state.transferHistory = snapshot.transferHistory;
+    state.news = snapshot.news;
+    state.activityLog = snapshot.activityLog;
+    return false;
+  }
 }
 
 export function processScoutingAssignments(state: CareerState, rng: SeededRng): void {

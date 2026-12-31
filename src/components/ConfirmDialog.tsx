@@ -56,7 +56,7 @@ export function ConfirmDialog({
       onClick={onCancel}
     >
       <div
-        className="pc-modal-panel w-full max-w-md bg-white dark:bg-[#121820] border border-slate-200 dark:border-slate-700 rounded-lg p-5 shadow-2xl space-y-4"
+        className="pc-modal-panel w-full max-w-md bg-white dark:bg-[var(--pc-surface)] border border-slate-200 dark:border-slate-700 rounded-lg p-5 shadow-2xl space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start gap-3">

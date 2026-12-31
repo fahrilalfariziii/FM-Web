@@ -69,7 +69,7 @@ export function NewCareerWizard() {
   const selectedClub = SAMPLE_CLUBS.find((c) => c.canonicalId === selectedClubId) ?? availableClubs[0];
 
   return (
-    <div className="min-h-screen bg-[#f4f6f8] dark:bg-[#0b0f14] text-slate-900 dark:text-slate-100 py-8 px-4 sm:px-6">
+    <div className="min-h-screen bg-[var(--pc-canvas)] text-slate-900 dark:text-slate-100 py-8 px-4 sm:px-6">
       <div className="max-w-4xl mx-auto space-y-6">
         <div className="flex items-center justify-between gap-4">
           <button
@@ -89,7 +89,7 @@ export function NewCareerWizard() {
           ))}
         </div>
 
-        <div className="bg-white dark:bg-[#111720] border border-slate-200 dark:border-slate-800 rounded-xl p-6 sm:p-8 space-y-6">
+        <div className="pc-panel p-6 sm:p-8 space-y-6">
           {step === 1 && (
             <>
               <div>
@@ -109,7 +109,7 @@ export function NewCareerWizard() {
                 </label>
                 <label className="block space-y-1.5">
                   <span className="text-xs font-medium text-slate-500">Kebangsaan</span>
-                  <select value={managerNationality} onChange={(e) => setManagerNationality(e.target.value)} className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]">
+                  <select value={managerNationality} onChange={(e) => setManagerNationality(e.target.value)} className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]">
                     {['Nusantara', 'Albion', 'Iberia', 'Valoria', 'Sakura', 'Solaria', 'Nordica'].map((c) => (
                       <option key={c} value={c}>{c}</option>
                     ))}
@@ -121,7 +121,7 @@ export function NewCareerWizard() {
                 </label>
                 <label className="block space-y-1.5">
                   <span className="text-xs font-medium text-slate-500">Lisensi Kepelatihan</span>
-                  <select value={license} onChange={(e) => setLicense(e.target.value as ManagerProfile['license'])} className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]">
+                  <select value={license} onChange={(e) => setLicense(e.target.value as ManagerProfile['license'])} className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]">
                     <option value="none">Tanpa Lisensi</option>
                     <option value="national_c">Nasional C</option>
                     <option value="national_a">Nasional A</option>
@@ -130,7 +130,7 @@ export function NewCareerWizard() {
                 </label>
                 <label className="block space-y-1.5">
                   <span className="text-xs font-medium text-slate-500">Latar Belakang Bermain</span>
-                  <select value={experience} onChange={(e) => setExperience(e.target.value as ManagerProfile['experience'])} className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]">
+                  <select value={experience} onChange={(e) => setExperience(e.target.value as ManagerProfile['experience'])} className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]">
                     <option value="sunday">Amatir (Reputasi Rendah)</option>
                     <option value="semi_pro">Semi-Profesional</option>
                     <option value="former_pro">Mantan Pemain Pro</option>
@@ -139,7 +139,7 @@ export function NewCareerWizard() {
                 </label>
                 <label className="block space-y-1.5">
                   <span className="text-xs font-medium text-slate-500">Filosofi Utama</span>
-                  <select value={philosophy} onChange={(e) => setPhilosophy(e.target.value as Club['philosophy'])} className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]">
+                  <select value={philosophy} onChange={(e) => setPhilosophy(e.target.value as Club['philosophy'])} className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]">
                     <option value="attacking">Menyerang</option>
                     <option value="possession">Penguasaan Bola</option>
                     <option value="counter">Serangan Balik</option>
@@ -149,7 +149,7 @@ export function NewCareerWizard() {
                 </label>
                 <label className="block space-y-1.5">
                   <span className="text-xs font-medium text-slate-500">Mode Karier</span>
-                  <select value={mode} onChange={(e) => setMode(e.target.value as CareerMode)} className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]">
+                  <select value={mode} onChange={(e) => setMode(e.target.value as CareerMode)} className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]">
                     <option value="single-club">Single-Club (Bangun satu klub)</option>
                     <option value="journeyman">Journeyman (Bebas pindah & melamar)</option>
                   </select>
@@ -170,7 +170,7 @@ export function NewCareerWizard() {
               <div className="grid sm:grid-cols-2 gap-4">
                 <label className="block space-y-1.5">
                   <span className="text-xs font-medium text-slate-500">Tingkat Kesulitan & AI</span>
-                  <select value={difficulty} onChange={(e) => setDifficulty(e.target.value as DifficultyLevel)} className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]">
+                  <select value={difficulty} onChange={(e) => setDifficulty(e.target.value as DifficultyLevel)} className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]">
                     <option value="relaxed">Santai</option>
                     <option value="balanced">Seimbang</option>
                     <option value="challenging">Menantang</option>
@@ -178,7 +178,7 @@ export function NewCareerWizard() {
                 </label>
                 <label className="block space-y-1.5">
                   <span className="text-xs font-medium text-slate-500">Mata Uang Tampilan</span>
-                  <select value={settings.currency} onChange={(e) => updateSettings({ currency: e.target.value as CurrencyCode })} className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111720]">
+                  <select value={settings.currency} onChange={(e) => updateSettings({ currency: e.target.value as CurrencyCode })} className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[var(--pc-surface)]">
                     <option value="EUR">EUR (€)</option>
                     <option value="IDR">IDR (Rp)</option>
                     <option value="GBP">GBP (£)</option>

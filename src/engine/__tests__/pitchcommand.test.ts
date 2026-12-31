@@ -461,6 +461,60 @@ test('finalizeTransfer rejects self-transfers and duplicate history entries', ()
   assert.equal(finalizeTransfer(career, validOffer), false, 'must reject duplicate finalized transfer');
 });
 
+test('finalizeTransfer rolls back player, clubs, and history when a ledger write throws', () => {
+  const career = makeTestCareer();
+  const userClub = career.clubs.find((c) => c.id === career.userClubId)!;
+  const foreignPlayer = career.players.find((p) => p.clubId !== userClub.id && p.clubId !== null)!;
+  const before = {
+    clubId: foreignPlayer.clubId,
+    wage: foreignPlayer.contract.wage,
+    toBalance: userClub.balance,
+    toBudget: userClub.transferBudget,
+    history: career.transferHistory.length,
+    news: career.news.length,
+    activityLog: career.activityLog.length,
+    ledger: career.financeLedger.length,
+  };
+  const offer: TransferOffer = {
+    id: 'rollback-tr-1',
+    playerId: foreignPlayer.id,
+    playerName: foreignPlayer.name,
+    fromClubId: foreignPlayer.clubId,
+    fromClubName: 'Other',
+    toClubId: userClub.id,
+    toClubName: userClub.name,
+    type: 'permanent',
+    fee: 100_000,
+    installments: 0,
+    addOns: 0,
+    sellOnPct: 0,
+    buyBackFee: 0,
+    wage: foreignPlayer.contract.wage,
+    contractYears: 2,
+    signingOnFee: 0,
+    agentFee: 0,
+    releaseClause: 2_000_000,
+    rolePromise: 'regular',
+    status: 'accepted',
+    stageNotes: '',
+    createdDate: career.currentDate,
+    updatedDate: career.currentDate,
+    direction: 'incoming',
+  };
+
+  Object.freeze(career.financeLedger);
+  assert.equal(finalizeTransfer(career, offer), false, 'must fail when ledger write throws');
+  assert.equal(foreignPlayer.clubId, before.clubId, 'player club must be restored');
+  assert.equal(foreignPlayer.contract.wage, before.wage, 'contract must be restored');
+  assert.equal(userClub.balance, before.toBalance, 'buyer balance must be restored');
+  assert.equal(userClub.transferBudget, before.toBudget, 'buyer budget must be restored');
+  assert.equal(career.transferHistory.length, before.history, 'transfer history must be restored');
+  assert.equal(career.news.length, before.news, 'news must be restored');
+  assert.equal(career.activityLog.length, before.activityLog, 'activity log must be restored');
+  assert.equal(career.financeLedger.length, before.ledger, 'ledger must be restored');
+  assert.equal(offer.status, 'accepted', 'offer status must be restored');
+});
+
 test('match engine honours teamTalkBonusAway and recordTransaction IDs stay unique past 400 rows', () => {
   const career = makeTestCareer();
   const fx = career.fixtures.find((f) => f.competitionType === 'league' && f.competitionId === 'lg-nus-1')!;

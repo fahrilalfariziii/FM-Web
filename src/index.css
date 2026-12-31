@@ -1,33 +1,132 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("/fonts/plus-jakarta-sans-latin.woff2") format("woff2");
+  font-weight: 400 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/jetbrains-mono-latin.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 @theme {
   --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Warm paper neutrals, light theme */
+  --color-white: #fffdf8;
+  --color-slate-50: #f9f6ee;
+  --color-slate-100: #ece7da;
+  --color-slate-200: #d8d2c2;
+  --color-slate-300: #b8b1a0;
+  --color-slate-400: #5f6f66;
+  --color-slate-500: #4d5d55;
+  --color-slate-600: #3d4c45;
+  --color-slate-700: #2f3d36;
+  --color-slate-800: #26332d;
+  --color-slate-900: #17211d;
+  --color-slate-950: #0d1512;
+
+  /* Turf green accent, light theme */
+  --color-emerald-50: #edf7f1;
+  --color-emerald-100: #d5eddf;
+  --color-emerald-200: #a9dcc0;
+  --color-emerald-300: #7cc4a0;
+  --color-emerald-400: #2e9f73;
+  --color-emerald-500: #0e7d53;
+  --color-emerald-600: #0b6d47;
+  --color-emerald-700: #085a3b;
+  --color-emerald-800: #064a31;
+  --color-emerald-900: #053a27;
+  --color-emerald-950: #082018;
+
+  /* Status colors (warning / danger), light theme */
+  --color-amber-100: #f8ecd2;
+  --color-amber-300: #e0a83a;
+  --color-amber-400: #d97706;
+  --color-amber-500: #b45309;
+  --color-amber-600: #8a5a00;
+  --color-amber-700: #6f4800;
+  --color-amber-950: #2a1d07;
+  --color-rose-400: #e11d48;
+  --color-rose-500: #c9372c;
+  --color-rose-600: #b42318;
+  --color-rose-950: #2b0f0c;
 }
 
 @layer base {
   :root {
-    --pc-canvas: #f2f4f7;
-    --pc-surface: #ffffff;
-    --pc-surface-elevated: #e9eef4;
-    --pc-border: #dce2ea;
-    --pc-text: #0f172a;
-    --pc-text-muted: #526071;
-    --pc-accent: #059669;
-    --pc-accent-hover: #047857;
+    --pc-canvas: #f4f1e8;
+    --pc-surface: #fffdf8;
+    --pc-surface-elevated: #ece7da;
+    --pc-border: #d8d2c2;
+    --pc-text: #17211d;
+    --pc-text-muted: #4d5d55;
+    --pc-accent: #0b6d47;
+    --pc-accent-hover: #0e7d53;
+    --pc-accent-contrast: #ffffff;
+    --pc-sidebar: #10261f;
+    --pc-sidebar-border: #1c3a30;
+    --pc-sidebar-text: #dbe8e1;
+    --pc-sidebar-muted: #9fb6aa;
   }
 
   .dark {
-    --pc-canvas: #0c1015;
-    --pc-surface: #121820;
-    --pc-surface-elevated: #18202b;
-    --pc-border: #222c3a;
-    --pc-text: #eef2f6;
-    --pc-text-muted: #8b98aa;
-    --pc-accent: #10b981;
-    --pc-accent-hover: #059669;
+    --pc-canvas: #0d1512;
+    --pc-surface: #13201b;
+    --pc-surface-elevated: #1a2c25;
+    --pc-border: #263b32;
+    --pc-text: #e8f1ec;
+    --pc-text-muted: #a9bdb3;
+    --pc-accent: #34d399;
+    --pc-accent-hover: #6ee7b7;
+    --pc-accent-contrast: #082018;
+    --pc-sidebar: #0a1813;
+    --pc-sidebar-border: #183329;
+    --pc-sidebar-text: #dbe8e1;
+    --pc-sidebar-muted: #9fb6aa;
+
+    /* Warm dark neutrals */
+    --color-white: #fffdf8;
+    --color-slate-50: #16241f;
+    --color-slate-100: #1a2c25;
+    --color-slate-200: #263b32;
+    --color-slate-300: #3a5548;
+    --color-slate-400: #b9cbc2;
+    --color-slate-500: #a9bdb3;
+    --color-slate-600: #b6c8bf;
+    --color-slate-700: #c5d5cd;
+    --color-slate-800: #24382f;
+    --color-slate-900: #101a16;
+    --color-slate-950: #0b1410;
+
+    --color-emerald-300: #a7f3d0;
+    --color-emerald-400: #34d399;
+    --color-emerald-500: #0e7d53;
+    --color-emerald-600: #0b6d47;
+    --color-emerald-700: #0a6240;
+    --color-emerald-950: #082018;
+
+    --color-amber-100: #3a2c0d;
+    --color-amber-300: #fbbf24;
+    --color-amber-400: #fbbf24;
+    --color-amber-500: #9c6200;
+    --color-amber-600: #8a5a00;
+    --color-amber-700: #fbbf24;
+    --color-amber-950: #2a1d07;
+    --color-rose-400: #fb7185;
+    --color-rose-500: #c9372c;
+    --color-rose-600: #b42318;
+    --color-rose-950: #2b0f0c;
   }
 
   html {
@@ -38,6 +137,8 @@
   }
 
   body {
+    background-color: var(--pc-canvas);
+    color: var(--pc-text);
     overflow-x: hidden;
     min-height: 100dvh;
   }
@@ -75,6 +176,160 @@
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+
+  input[type="range"] {
+    accent-color: var(--pc-accent);
+  }
+}
+
+/* Status text that is not paired with a dark: class stays readable on dark surfaces */
+.dark .text-amber-500,
+.dark .text-amber-700 {
+  color: #fbbf24;
+}
+
+.dark .text-rose-500 {
+  color: #fb7185;
+}
+
+.dark .text-sky-500,
+.dark .text-sky-600 {
+  color: #7dd3fc;
+}
+
+.dark .text-indigo-400 {
+  color: #a5b4fc;
+}
+
+/* Shared primitives for the dugout / scorebook system */
+.pc-panel {
+  background-color: var(--pc-surface);
+  border: 1px solid var(--pc-border);
+  border-radius: 14px;
+}
+
+.pc-panel-raised {
+  background-color: var(--pc-surface);
+  border: 1px solid var(--pc-border);
+  border-radius: 14px;
+  box-shadow: 0 24px 64px rgba(4, 12, 9, 0.32), 0 2px 8px rgba(4, 12, 9, 0.16);
+}
+
+.pc-title {
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  font-size: clamp(1.35rem, 1.15rem + 0.7vw, 1.65rem);
+  line-height: 1.12;
+  color: var(--pc-text);
+}
+
+.pc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.5rem 0.8rem;
+  border-radius: 10px;
+  border: 1px solid var(--pc-border);
+  background-color: var(--pc-surface);
+  color: var(--pc-text);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 110ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.pc-btn:hover {
+  border-color: var(--pc-accent);
+  background-color: color-mix(in srgb, var(--pc-accent) 8%, var(--pc-surface));
+}
+
+.pc-btn:active:not(:disabled) {
+  transform: scale(0.975);
+}
+
+.pc-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.pc-btn-primary {
+  border-color: transparent;
+  background-color: var(--pc-accent);
+  color: var(--pc-accent-contrast);
+}
+
+.pc-btn-primary:hover {
+  border-color: transparent;
+  background-color: var(--pc-accent-hover);
+}
+
+.pc-tabstrip {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 12px;
+  background-color: var(--pc-surface-elevated);
+  border: 1px solid var(--pc-border);
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.pc-tab {
+  padding: 0.4rem 0.75rem;
+  border-radius: 8px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--pc-text-muted);
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.pc-tab[aria-selected="true"],
+.pc-tab[data-active="true"] {
+  background-color: var(--pc-surface);
+  color: var(--pc-text);
+  box-shadow: 0 1px 0 rgba(4, 12, 9, 0.08);
+}
+
+/* Matchday scoreboard band: the focal point of the command center */
+.pc-scoreboard {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1px solid var(--pc-sidebar-border);
+  background-color: var(--pc-sidebar);
+  color: #e8f1ec;
+}
+
+.pc-scoreboard::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, transparent calc(50% - 0.5px), rgba(167, 243, 208, 0.16) calc(50% - 0.5px), rgba(167, 243, 208, 0.16) calc(50% + 0.5px), transparent calc(50% + 0.5px)),
+    radial-gradient(circle at 50% 50%, transparent 0 58px, rgba(167, 243, 208, 0.14) 58px 59px, transparent 59px);
+}
+
+.pc-sidebar-pitch {
+  position: relative;
+  overflow: hidden;
+}
+
+.pc-sidebar-pitch::after {
+  content: "";
+  position: absolute;
+  right: -34px;
+  bottom: -46px;
+  width: 132px;
+  height: 132px;
+  border-radius: 9999px;
+  border: 1px solid rgba(167, 243, 208, 0.14);
+  pointer-events: none;
 }
 
 /* Light, compositor-only motion tokens */
@@ -161,6 +416,11 @@
   input[type="checkbox"],
   input[type="radio"] {
     min-height: 44px;
+  }
+
+  button,
+  a[href] {
+    min-width: 44px;
   }
 
   table {
